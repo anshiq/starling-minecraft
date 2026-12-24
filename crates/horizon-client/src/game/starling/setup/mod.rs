@@ -518,7 +518,7 @@ fn buttons(step: &Step) -> Vec<(String, Action)> {
             (tr("setup.import"), Action::Pick),
         ]
         .into_iter()
-        .filter(|(_, action)| *action != Action::SignIn || starling_account::client_id().is_some())
+        .filter(|(_, action)| *action != Action::SignIn || accounts::client_id().is_some())
         .collect(),
         Step::Offline => vec![
             (tr("setup.offline_title"), Action::PlayOffline),
@@ -1147,7 +1147,7 @@ impl Loading {
                 _ if self.setup.provider == Some(Kind::Offline) => {
                     self.setup.form = Some(Form::new(Kind::Offline));
                 }
-                _ if starling_account::client_id().is_none() => {
+                _ if accounts::client_id().is_none() => {
                     self.setup_action(Action::AccountBack);
                 }
                 _ => self.setup_action(Action::SignIn),
