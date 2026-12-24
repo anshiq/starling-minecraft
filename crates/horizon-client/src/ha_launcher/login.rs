@@ -163,12 +163,17 @@ impl Login {
         if let Some(task) = &self.task {
             self.state = Some(task.state());
             if let Some(SignInState::Done(result)) = &self.state {
+                let signed_in = result.is_ok();
                 self.message = match result {
                     Ok(a) => format!("Signed in as {}", a.name),
                     Err(e) => e.clone(),
                 };
                 self.task = None;
                 self.refresh_status();
+                // Nothing is left to do here: the launcher's account button shows the name.
+                if signed_in {
+                    self.close();
+                }
                 completed = true;
             }
         }
