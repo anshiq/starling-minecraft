@@ -175,6 +175,7 @@ fn serve(mock: Arc<Mutex<Mock>>) -> Endpoints {
         }
     });
     Endpoints {
+        client_id: Some("test-app".into()),
         microsoft: format!("{base}/ms"),
         xbox_user: format!("{base}/xbl"),
         xsts: format!("{base}/xsts"),
@@ -375,6 +376,7 @@ fn refusals_have_messages() {
     );
     // Nothing listening: a message, not a URL.
     let dead = Endpoints {
+        client_id: Some("test-app".into()),
         microsoft: "http://127.0.0.1:9/ms".into(),
         ..Endpoints::live()
     };

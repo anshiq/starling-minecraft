@@ -158,6 +158,7 @@ mod tests {
             }
         });
         let ep = Endpoints {
+            client_id: Some("test-app".into()),
             microsoft: format!("{base}/ms"),
             xbox_user: format!("{base}/xbl"),
             xsts: format!("{base}/xsts"),
