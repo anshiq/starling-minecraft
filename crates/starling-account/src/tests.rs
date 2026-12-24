@@ -464,9 +464,9 @@ fn the_session_renews_and_saves_itself() {
 }
 
 #[test]
-fn the_app_is_starlings_and_asks_for_two_scopes() {
+fn no_app_is_built_in_and_sign_in_asks_for_two_scopes() {
     if std::env::var_os("STARLING_MSA_CLIENT_ID").is_none() {
-        assert_eq!(client_id().as_deref(), Some(CLIENT_ID));
+        assert_eq!(client_id(), None);
     }
     assert_eq!(SCOPE, "XboxLive.signin offline_access");
     assert!(Endpoints::live().microsoft.contains("/consumers/"));

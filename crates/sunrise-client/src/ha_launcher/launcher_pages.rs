@@ -1199,7 +1199,13 @@ impl Launcher {
         self.targets.push((eq_btn_rect, Action::OpenControlEditor));
 
         let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
-        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Starling");
+        let name = ui.fit_text(
+            Face::SemiBold,
+            16.0,
+            crate::starling_releases::APP_NAME,
+            brand_w,
+        );
+        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), &name);
         let fitted_version = ui.fit_text(Face::Regular, 11.0, &self.app_version, brand_w);
         ui.text(
             Face::Regular,
@@ -2001,8 +2007,8 @@ impl Launcher {
                 button(
                     &mut ui,
                     &mut self.targets,
-                    [w - 118.0, h - 38.0, 92.0, 28.0],
-                    "GitHub",
+                    [w - 176.0, h - 38.0, 150.0, 28.0],
+                    "Based on Starling",
                     Action::Repository,
                     false,
                 );
@@ -4046,7 +4052,7 @@ impl Launcher {
                 (
                     Icon::MicrosoftGrid,
                     "Account",
-                    "Microsoft and Xbox sign-in",
+                    "Sign-in and saved profiles",
                     Action::Account,
                 ),
             ];
