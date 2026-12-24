@@ -58,6 +58,15 @@ impl Player {
             Self::Offline(n) => format!("offline:{n}"),
         }
     }
+    /// The UUID a TLauncher profile's worlds are saved under: TLauncher starts the game with the
+    /// account's own, not the one an offline name gives. None for the rest: a game session carries
+    /// a Microsoft or Ely.by account's, and an offline profile has only its name.
+    pub fn sessionless_uuid(&self) -> Option<u128> {
+        match self {
+            Self::Account(a) if a.provider == Provider::Tlauncher => a.uuid_u128(),
+            _ => None,
+        }
+    }
     pub fn name(&self) -> &str {
         match self {
             Self::Account(a) => &a.name,
@@ -244,6 +253,17 @@ mod tests {
                 xuid: None,
             },
         )
+    }
+    #[test]
+    fn only_a_tlauncher_profile_brings_its_own_uuid_without_a_session() {
+        let uuid = |provider| Player::Account(entry(provider).0).sessionless_uuid();
+        assert_eq!(
+            uuid(Provider::Tlauncher),
+            Some(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef)
+        );
+        assert_eq!(uuid(Provider::Microsoft), None);
+        assert_eq!(uuid(Provider::Ely), None);
+        assert_eq!(Player::Offline("Player".into()).sessionless_uuid(), None);
     }
     #[test]
     fn legacy_microsoft_accounts_and_secrets_survive_offline_switch_and_restart() {

@@ -248,6 +248,14 @@ fn player() -> Option<starling_account::Player> {
         .player()
 }
 
+/// The UUID worlds opened as `name` belong to when the playing profile has one but no game session
+/// (`Player::sessionless_uuid`). None when the game was started under another name.
+pub fn world_uuid(name: &str) -> Option<u128> {
+    player()
+        .filter(|p| p.name() == name)
+        .and_then(|p| p.sessionless_uuid())
+}
+
 /// The key of the playing profile (`Player::key`), under which its own skin is kept
 /// (`own_skin::SkinChoice::for_profile`). None without profiles (a desktop and its launcher).
 pub fn player_key() -> Option<String> {

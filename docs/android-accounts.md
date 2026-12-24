@@ -18,7 +18,9 @@ profile and its saved sign-in; worlds and other profiles stay in place.
 - **TLauncher** accepts a tlauncher.org username or email and password; accounts
   are created on its website. TLauncher has no session service, so the profile
   plays where an offline one does: single player, LAN and servers in offline mode.
-  An online-mode server asks for a Microsoft account. The password goes only to
+  An online-mode server asks for a Microsoft account. Single player worlds, also
+  open to the LAN, belong to the account's own UUID, as in TLauncher itself, so a
+  world copied from there keeps its player, pets and advancements. The password goes only to
   auth.tlauncher.org, and its token is never sent to Mojang, Ely.by or a server.
   The API is undocumented and may change; when it doesn't answer, a profile
   already signed in keeps playing.
