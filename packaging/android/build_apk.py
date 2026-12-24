@@ -43,6 +43,12 @@ LABEL = "Starling"
 # CI builds, signed with that repository's test key: the release key stays out of it.
 DEV_SUFFIX = ".dev"
 VARIANTS = {"dev": (DEV_SUFFIX, " Dev"), "preview": (".preview", " Preview")}
+# --tl: this fork's release, an app of its own beside Starling's with its own name, icon and
+# versions (docs/fork-release.md). The update prompt compares TL_VERSION_NAME with the tag.
+TL_APPLICATION_ID = "io.github.anshiq.starlingtl"
+TL_LABEL = "Starling TL (Unofficial)"
+TL_VERSION_NAME = "0.9.0-tl.1"
+TL_VERSION_CODE = 1
 VERSION_NAME = "0.9.0"
 VERSION_CODE = 14
 MIN_SDK = 26  # AAudio (cpal)
@@ -353,6 +359,8 @@ def version_name(variant):
     release got that release's game in place of its own (NativeMods.chosen loaded it)."""
     if not variant:
         return VERSION_NAME
+    if variant == "tl":
+        return TL_VERSION_NAME
     try:
         commit = subprocess.check_output(
             ["git", "rev-parse", "--short=10", "HEAD"], cwd=ROOT, text=True,
@@ -364,11 +372,13 @@ def version_name(variant):
 
 def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
     """The manifest, the launcher icon, the themes and `assets`, compiled and linked into
-    `out/base.apk`; `variant` is None (the release's app) or a key of VARIANTS."""
+    `out/base.apk`; `variant` is None (the release's app), a key of VARIANTS or "tl"."""
     manifest = (HERE / "AndroidManifest.xml").read_text(encoding="utf-8")
-    suffix, label_suffix = VARIANTS[variant] if variant else ("", "")
-    application_id = APPLICATION_ID + suffix
-    label = LABEL + label_suffix
+    if variant == "tl":
+        application_id, label, version_code = TL_APPLICATION_ID, TL_LABEL, TL_VERSION_CODE
+    else:
+        suffix, label_suffix = VARIANTS[variant] if variant else ("", "")
+        application_id, label, version_code = APPLICATION_ID + suffix, LABEL + label_suffix, VERSION_CODE
     manifest = manifest.replace("@APPLICATION_ID@", application_id).replace("@LABEL@", label)
     if abi != ABI:
         # Additional architectures may expose GLES only. Validate actual GPU limits.
@@ -380,10 +390,10 @@ def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
     for folder, size in ICONS.items():
         target = res / folder
         target.mkdir(parents=True)
-        shutil.copyfile(
-            ROOT / "packaging" / "icons" / "hicolor" / size / "apps" / "horizon.png",
-            target / "ic_launcher.png",
-        )
+        icon = ROOT / "packaging" / "icons" / "hicolor" / size / "apps" / "horizon.png"
+        if variant == "tl":
+            icon = HERE / "icons-tl" / f"{size}.png"
+        shutil.copyfile(icon, target / "ic_launcher.png")
     # The window themes (res/: the starting window's icon and background).
     shutil.copytree(HERE / "res", res, dirs_exist_ok=True)
     shortcuts = res / "xml" / "shortcuts.xml"
@@ -410,7 +420,7 @@ def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
         "--java", out / "generated", "--custom-package", "io.github.juanluci.starling",
         "-I", android_jar,
         "--min-sdk-version", MIN_SDK, "--target-sdk-version", TARGET_SDK,
-        "--version-code", VERSION_CODE, "--version-name", version_name(variant),
+        "--version-code", version_code, "--version-name", version_name(variant),
         *debug,
         "-A", assets,
         *sorted(compiled.glob("*.flat")),
@@ -521,6 +531,7 @@ def main():
         "--preview", action="store_true",
         help=f"Starling Preview ({APPLICATION_ID}{VARIANTS['preview'][0]}), the organisation's CI build",
     )
+    parser.add_argument("--tl", action="store_true", help=f"{TL_LABEL} ({TL_APPLICATION_ID}), this fork's release")
     parser.add_argument("--abi", choices=TARGETS, default=ABI, help="Android ABI (default: arm64-v8a)")
     args = parser.parse_args()
     triple, _, _ = TARGETS[args.abi]
@@ -559,7 +570,7 @@ def main():
         # builds (--library-only) don't need one.
         shutil.copyfile(built, out / f"lib{LIBRARY}-symbols.so")
 
-    variant = "dev" if args.dev else "preview" if args.preview else None
+    variant = "dev" if args.dev else "preview" if args.preview else "tl" if args.tl else None
     link_resources(
         tool(build_tools, "aapt2"), android_jar, out, assets(out, args.abi), variant, args.abi
     )
@@ -576,7 +587,9 @@ def main():
     add_code(out / "base.apk", libraries, dex, out / "unsigned.apk", args.abi)
     aligned = out / "aligned.apk"
     run(tool(build_tools, "zipalign"), "-P", "16", "-f", "4", out / "unsigned.apk", aligned)
-    apk = out / f"starling{'-' + variant if variant else ''}-{VERSION_NAME}-{args.abi}.apk"
+    # The update prompt finds a release's APK by this name (starling_releases::update_for_abi).
+    apk = out / (f"starling-{TL_VERSION_NAME}-{args.abi}.apk" if variant == "tl"
+                 else f"starling{'-' + variant if variant else ''}-{VERSION_NAME}-{args.abi}.apk")
     sign(build_tools, aligned, apk, out)
     print(apk)
     if args.zip:

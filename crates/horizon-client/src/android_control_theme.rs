@@ -236,11 +236,12 @@ fn seg_dist(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
 
 fn icon_hit(icon: Icon, u: f32, v: f32) -> bool {
     match icon {
+        // This fork's mark, a "TL": Starling's logo is not a fork's to use (LICENSE, 3e).
         Icon::HorizonLogo => {
-            let left_bar = seg_dist(u, v, 0.22, 0.16, 0.22, 0.84) <= 0.095;
-            let right_bar = seg_dist(u, v, 0.78, 0.16, 0.78, 0.84) <= 0.095;
-            let bridge = seg_dist(u, v, 0.22, 0.56, 0.78, 0.42) <= 0.088;
-            left_bar || right_bar || bridge
+            seg_dist(u, v, 0.12, 0.22, 0.54, 0.22) <= 0.08
+                || seg_dist(u, v, 0.33, 0.22, 0.33, 0.80) <= 0.08
+                || seg_dist(u, v, 0.64, 0.22, 0.64, 0.80) <= 0.08
+                || seg_dist(u, v, 0.64, 0.80, 0.90, 0.80) <= 0.08
         }
         Icon::ChevronDown => {
             seg_dist(u, v, 0.24, 0.38, 0.50, 0.64) <= 0.075
@@ -1960,7 +1961,7 @@ pub fn draw_boot(atlas: &HudAtlas, batch: &mut HudBatch, logs: &[String]) {
     draw_boot_log(atlas, batch, logs);
 }
 
-/// The wordmark with its tagline, crisp vector H mark, and progress bar, centred.
+/// The wordmark with its tagline, crisp vector mark, and progress bar, centred.
 fn wordmark(atlas: &HudAtlas, batch: &mut HudBatch) {
     let mut ui = Ui::new(atlas, batch, (0.0, 0.0));
     let size = (ui.w / 16.0).clamp(DISPLAY, 96.0);
@@ -1969,39 +1970,26 @@ fn wordmark(atlas: &HudAtlas, batch: &mut HudBatch) {
     let top = (ui.h - block) / 2.0;
     let cx = ui.w / 2.0;
 
-    // Crisp vector H mark centered symmetrically above the wordmark
+    // This fork's mark centered symmetrically above the wordmark
     let mark_s = (size * 0.62).clamp(28.0, 52.0);
     let mark_cy = (top - mark_s * 0.72).max(mark_s * 0.6);
-    let bar_w = (mark_s * 0.14).max(3.0);
-    let bar_h = (mark_s * 0.56).max(10.0);
-    let off_x = mark_s * 0.18;
     let accent = active_theme().accent;
-    ui.rounded(
-        cx - off_x - bar_w * 0.5,
-        mark_cy - bar_h * 0.5,
-        bar_w,
-        bar_h,
-        bar_w * 0.5,
-        BOOT_TEXT,
-    );
-    ui.rounded(
-        cx + off_x - bar_w * 0.5,
-        mark_cy - bar_h * 0.5,
-        bar_w,
-        bar_h,
-        bar_w * 0.5,
-        accent,
-    );
-    ui.rounded(
-        cx - off_x,
-        mark_cy - bar_w * 0.45,
-        off_x * 2.0,
-        bar_w * 0.9,
-        bar_w * 0.45,
+    ui.icon(
+        Icon::HorizonLogo,
+        cx - mark_s * 0.5,
+        mark_cy - mark_s * 0.5,
+        mark_s,
         accent,
     );
 
-    ui.text_centered(Face::SemiBold, size, cx, top, BOOT_TEXT, "Starling");
+    ui.text_centered(
+        Face::SemiBold,
+        size,
+        cx,
+        top,
+        BOOT_TEXT,
+        crate::starling_releases::APP_NAME,
+    );
     let sub_y = top + size * 1.45 + small * 0.6;
     ui.text_centered(
         Face::Mono,
@@ -2009,7 +1997,7 @@ fn wordmark(atlas: &HudAtlas, batch: &mut HudBatch) {
         cx,
         sub_y,
         BOOT_LOG,
-        "Minecraft on Android, in Rust",
+        crate::starling_releases::BASED_ON,
     );
 
     // Symmetrical centered startup progress bar below the tagline

@@ -486,7 +486,8 @@ impl Login {
             let gap = 12.0;
             // Two rows on a wide panel; a tall one has the height for three.
             let columns = if w >= 440.0 { 3 } else { 2 };
-            let rows = 5_usize.div_ceil(columns) as f32;
+            let microsoft = account::client_id().is_some();
+            let rows = (4 + usize::from(microsoft)).div_ceil(columns) as f32;
             let cw = (w - 40.0 - gap * (columns - 1) as f32) / columns as f32;
             let ch = ((content_h - 54.0 - gap * (rows - 1.0)) / rows).clamp(84.0, 96.0);
             for (i, (label, note, action, mark)) in [
@@ -522,6 +523,7 @@ impl Login {
                 ),
             ]
             .into_iter()
+            .filter(|(_, _, action, _)| microsoft || *action != Action::MicrosoftAccount)
             .enumerate()
             {
                 let cx = x + 20.0 + (i % columns) as f32 * (cw + gap);

@@ -252,8 +252,9 @@ impl Launcher {
             renderer.resize(size.width, size.height);
             return Ok(());
         }
-        let window =
-            Arc::new(events.create_window(Window::default_attributes().with_title("Starling"))?);
+        let window = Arc::new(events.create_window(
+            Window::default_attributes().with_title(crate::starling_releases::APP_NAME),
+        )?);
         crate::ha_launcher::display::prepare(&window)?;
         // Starling's prepared resources, when there are any yet: the launcher shows before the
         // first preparing, with the theme's own faces (the boot screen's atlas).

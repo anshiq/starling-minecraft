@@ -32,21 +32,19 @@ fn account_lock() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Starling's Azure app (a public client: its ID is no secret).
-pub const CLIENT_ID: &str = "f2719b6f-5617-4631-b2d7-a21defa191fc";
 /// The only scopes the app was approved for.
 const SCOPE: &str = "XboxLive.signin offline_access";
 const SIGN_IN_AGAIN: &str = "Your Microsoft sign-in expired. Sign in again.";
 /// The Minecraft token is renewed when it has less than this left.
 const RENEW_BEFORE: u64 = 3600;
 
-/// The Azure app: `STARLING_MSA_CLIENT_ID` overrides Starling's own (a test app); empty means
-/// none.
+/// The Azure app of `STARLING_MSA_CLIENT_ID`. This fork has none of its own, and Starling's is for
+/// Starling's builds (LICENSE, 3e): without the variable Microsoft sign-in is not offered.
 pub fn client_id() -> Option<String> {
-    match std::env::var("STARLING_MSA_CLIENT_ID") {
-        Ok(id) => Some(id.trim().to_owned()).filter(|id| !id.is_empty()),
-        Err(_) => Some(CLIENT_ID.to_owned()),
-    }
+    std::env::var("STARLING_MSA_CLIENT_ID")
+        .ok()
+        .map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty())
 }
 
 /// Where the requests go: the real services, or a mock in tests.

@@ -1735,7 +1735,8 @@ fn the_account_screen_offers_signing_in_and_goes_back() {
         .into_iter()
         .map(|b| b.label)
         .collect();
-    assert!(labels.contains(&"Microsoft".to_owned()));
+    // No Microsoft app of this fork's own: its sign-in is not offered.
+    assert!(!labels.contains(&"Microsoft".to_owned()));
     assert!(labels.contains(&"Ely.by".to_owned()));
     assert!(labels.contains(&"TLauncher".to_owned()));
     assert!(labels.contains(&lang::get("starling.account.offline")));

@@ -1,7 +1,6 @@
 // game-module-cfg: target_os = "android"
 //! Android: the prompt, over the title screen, when GitHub has a newer Starling release than this
-//! one: the newest of the organisation's repository and Starling's own (starling_releases, which
-//! also keeps Horizon Android's releases and preview builds out). Update downloads its APK and
+//! one, in this fork's own repository (`starling_releases::FORK_REPOSITORY`). Update downloads its APK and
 //! hands it to Android's installer, which asks the player (and, the first time, to allow
 //! installing from Starling) and offers to open the game again once it is in; Tomorrow asks again
 //! in a day; No, at the next start. Only a release asks: a test build is signed with another key,
@@ -82,21 +81,10 @@ fn latest(url: &str, current: &str) -> Result<serde_json::Value, String> {
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
-/// The newest Starling release on GitHub, when it is newer than `current` and has its APK: every
-/// repository asked, an error only when none answered.
+/// This fork's latest release on GitHub, when it is newer than `current` and has its APK.
 fn check(current: &str) -> Result<Option<Release>, String> {
-    let mut found = Vec::new();
-    let mut errors = Vec::new();
-    for repository in releases::REPOSITORIES {
-        match latest(&releases::latest_url(repository), current) {
-            Ok(release) => found.extend(releases::update_in(&release, current)),
-            Err(e) => errors.push(format!("{repository}: {e}")),
-        }
-    }
-    if errors.len() == releases::REPOSITORIES.len() {
-        return Err(errors.join("; "));
-    }
-    Ok(releases::newest(found))
+    let release = latest(&releases::latest_url(releases::FORK_REPOSITORY), current)?;
+    Ok(releases::update_in(&release, current))
 }
 
 /// The release's APK into files/updates/, checked; its name there.

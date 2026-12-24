@@ -11,6 +11,13 @@
 /// The repositories, as GitHub's API names them, the organisation's first.
 pub const REPOSITORIES: [&str; 2] = ["starling-client/starling", "JuanLuci/starling"];
 
+/// This fork's name, and what it is based on (LICENSE, Starling Additional Terms 3e).
+pub const APP_NAME: &str = "Starling TL (Unofficial)";
+pub const BASED_ON: &str = "Based on github.com/starling-client/starling";
+/// Where this fork's own releases come out: the update prompt asks here only. Starling's are
+/// signed with another key and could not install over it.
+pub const FORK_REPOSITORY: &str = "anshiq/starling-minecraft";
+
 /// A repository's latest release, as GitHub's API serves it.
 pub fn latest_url(repository: &str) -> String {
     format!("https://api.github.com/repos/{repository}/releases/latest")

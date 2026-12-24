@@ -765,7 +765,7 @@
   "starling.account.progress.ownership": "Conferindo se a conta tem o Minecraft: Java Edition…",
   "starling.account.progress.profile": "Carregando seu perfil do Minecraft…",
   "starling.account.progress.saving": "Guardando seu login com segurança…",
-  "starling.account.setup.intro": "Entre com Microsoft ou Ely.by, ou escolha um perfil offline. O Starling baixa os arquivos originais da Mojang e os prepara neste aparelho (cerca de 1,5 GB).",
+  "starling.account.setup.intro": "Entre com Ely.by ou TLauncher, ou escolha um perfil offline. O Starling baixa os arquivos originais da Mojang e os prepara neste aparelho (cerca de 1,5 GB).",
   "starling.account.setup.microsoft": "Microsoft",
   "starling.account.setup.ely_title": "Entrar no Ely.by",
   "starling.account.setup.tlauncher_title": "Entrar no TLauncher",

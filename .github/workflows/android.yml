@@ -38,13 +38,17 @@ on:
 permissions:
   contents: read
 env:
-  RELEASE_BUILD: ${{ (github.repository == 'starling-client/starling' && (startsWith(github.ref, 'refs/tags/v') || inputs.release_key)) && 'true' || 'false' }}
-  PREVIEW: ${{ !(github.repository == 'starling-client/starling' && (startsWith(github.ref, 'refs/tags/v') || inputs.release_key)) && 'true' || 'false' }}
+  # This fork's release (docs/fork-release.md): its own app, key and secrets, by hand only.
+  FORK_RELEASE: ${{ (github.repository == 'anshiq/starling-minecraft' && inputs.release_key) && 'true' || 'false' }}
+  RELEASE_BUILD: ${{ ((github.repository == 'starling-client/starling' && (startsWith(github.ref, 'refs/tags/v') || inputs.release_key)) || (github.repository == 'anshiq/starling-minecraft' && inputs.release_key)) && 'true' || 'false' }}
+  PREVIEW: ${{ !((github.repository == 'starling-client/starling' && (startsWith(github.ref, 'refs/tags/v') || inputs.release_key)) || (github.repository == 'anshiq/starling-minecraft' && inputs.release_key)) && 'true' || 'false' }}
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   apk:
+    # A release's tag in this fork names APKs already built and tried.
+    if: github.repository != 'anshiq/starling-minecraft' || !startsWith(github.ref, 'refs/tags/')
     strategy:
       fail-fast: false
       matrix:
@@ -129,7 +133,7 @@ jobs:
           HORIZON_ANDROID_KEY_PASSWORD: ${{ secrets.STARLING_KEY_PASSWORD }}
           MODS: ${{ inputs.native_mods }}
           PROFILE: ${{ env.RELEASE_BUILD == 'true' && 'fast' || 'quick' }}
-          VARIANT: ${{ env.PREVIEW == 'true' && '--preview' || '' }}
+          VARIANT: ${{ env.FORK_RELEASE == 'true' && '--tl' || env.PREVIEW == 'true' && '--preview' || '' }}
         # Releases with the fast profile (fewer codegen units: a little quicker in game). With native mods, the APK
         # native_build.sh makes, named after them.
         run: |

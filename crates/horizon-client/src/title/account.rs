@@ -300,13 +300,16 @@ impl Screen {
         }
         match self.page {
             Page::Signing => vec![b(50.0, h - 28.0, 200.0, tr("done"), true, 69)],
-            Page::Add => vec![
+            Page::Add => [
                 b(50.0, 80.0, 200.0, "Microsoft".into(), true, 60),
                 b(50.0, 104.0, 200.0, "Ely.by".into(), true, 76),
                 b(50.0, 128.0, 200.0, "TLauncher".into(), true, 109),
                 b(50.0, 152.0, 200.0, tr("offline"), true, 77),
                 b(50.0, h - 28.0, 200.0, tr("back"), true, 70),
-            ],
+            ]
+            .into_iter()
+            .filter(|button| button.id != 60 || starling_account::client_id().is_some())
+            .collect(),
             Page::Offline | Page::Ely | Page::Tlauncher => {
                 let valid = !self.username.trim().is_empty()
                     && (self.page == Page::Offline || !self.password.is_empty());

@@ -393,9 +393,7 @@ fn texts(step: &Step) -> (&'static str, String, Option<String>) {
         Step::Start => ("Set up Starling", tr("setup.intro"), None),
         Step::Offline => (
             "Are you sure?",
-            "You will not be able to play on most servers! We highly recommend signing in with \
-             Microsoft."
-                .into(),
+            "You will not be able to play on servers in online mode.".into(),
             None,
         ),
         Step::Talking(message) => ("Set up Starling", message.clone(), None),
@@ -512,13 +510,16 @@ fn buttons(step: &Step) -> Vec<(String, Action)> {
             literal("Game", Action::FinishOnboarding(true)),
             literal("Launcher", Action::FinishOnboarding(false)),
         ],
-        Step::Start => vec![
+        Step::Start => [
             (tr("setup.microsoft"), Action::SignIn),
             (tr("setup.ely_title"), Action::Ely),
             (tr("setup.tlauncher_title"), Action::Tlauncher),
             (tr("setup.offline_title"), Action::Offline),
             (tr("setup.import"), Action::Pick),
-        ],
+        ]
+        .into_iter()
+        .filter(|(_, action)| *action != Action::SignIn || starling_account::client_id().is_some())
+        .collect(),
         Step::Offline => vec![
             (tr("setup.offline_title"), Action::PlayOffline),
             (tr("back"), Action::NotOffline),
@@ -1146,6 +1147,9 @@ impl Loading {
                 _ if self.setup.provider == Some(Kind::Offline) => {
                     self.setup.form = Some(Form::new(Kind::Offline));
                 }
+                _ if starling_account::client_id().is_none() => {
+                    self.setup_action(Action::AccountBack);
+                }
                 _ => self.setup_action(Action::SignIn),
             },
         }
@@ -1158,12 +1162,13 @@ mod account_tests {
     #[test]
     fn first_start_offers_every_provider_offline_and_import_without_losing_diagnostics_slot() {
         let actions: Vec<_> = buttons(&Step::Start).into_iter().map(|(_, a)| a).collect();
-        assert!(actions.contains(&Action::SignIn));
+        // No Microsoft app of this fork's own: its sign-in is not offered.
+        assert!(!actions.contains(&Action::SignIn));
         assert!(actions.contains(&Action::Ely));
         assert!(actions.contains(&Action::Tlauncher));
         assert!(actions.contains(&Action::Offline));
         assert!(actions.contains(&Action::Pick));
-        assert_eq!(actions.len(), 5);
+        assert_eq!(actions.len(), 4);
     }
     #[test]
     fn cancelled_setup_does_not_trap_a_saved_profile_in_talking() {

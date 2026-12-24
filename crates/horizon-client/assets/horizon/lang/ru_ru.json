@@ -348,7 +348,7 @@
   "starling.account.progress.ownership": "Проверяем наличие Minecraft: Java Edition…",
   "starling.account.progress.profile": "Загружаем профиль Minecraft…",
   "starling.account.progress.saving": "Сохраняем данные входа…",
-  "starling.account.setup.intro": "Войдите через Microsoft или Ely.by либо выберите офлайн-профиль. Starling загрузит оригинальные файлы Mojang и подготовит их на устройстве (около 1,5 ГБ).",
+  "starling.account.setup.intro": "Войдите через Ely.by или TLauncher либо выберите офлайн-профиль. Starling загрузит оригинальные файлы Mojang и подготовит их на устройстве (около 1,5 ГБ).",
   "starling.account.setup.microsoft": "Microsoft",
   "starling.account.setup.ely_title": "Вход в Ely.by",
   "starling.account.setup.tlauncher_title": "Вход в TLauncher",

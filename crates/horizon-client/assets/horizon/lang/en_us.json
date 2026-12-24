@@ -1502,7 +1502,7 @@
   "starling.account.progress.ownership": "Checking Minecraft: Java Edition ownership…",
   "starling.account.progress.profile": "Loading your Minecraft profile…",
   "starling.account.progress.saving": "Saving your sign-in securely…",
-  "starling.account.setup.intro": "Sign in with Microsoft, Ely.by or TLauncher, or choose an offline profile. Starling downloads the original files from Mojang and prepares them on this phone (about 1.5 GB).",
+  "starling.account.setup.intro": "Sign in with Ely.by or TLauncher, or choose an offline profile. Starling downloads the original files from Mojang and prepares them on this phone (about 1.5 GB).",
   "starling.account.setup.microsoft": "Microsoft",
   "starling.account.setup.ely_title": "Log in to Ely.by",
   "starling.account.setup.tlauncher_title": "Log in to TLauncher",
