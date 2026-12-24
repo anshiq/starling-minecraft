@@ -308,7 +308,7 @@ impl Screen {
                 b(50.0, h - 28.0, 200.0, tr("back"), true, 70),
             ]
             .into_iter()
-            .filter(|button| button.id != 60 || starling_account::client_id().is_some())
+            .filter(|button| button.5 != 60 || starling_account::client_id().is_some())
             .collect(),
             Page::Offline | Page::Ely | Page::Tlauncher => {
                 let valid = !self.username.trim().is_empty()

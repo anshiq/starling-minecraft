@@ -32,7 +32,9 @@ pub fn activate_profile(
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .ok_or("starling.account.error.signin_again")?;
             let id = if account.provider == Provider::Microsoft {
-                client_id().ok_or("Microsoft sign-in has no app configured.")?
+                ep.client_id
+                    .clone()
+                    .ok_or("Microsoft sign-in has no app configured.")?
             } else {
                 String::new()
             };
@@ -267,6 +269,10 @@ mod tests {
     }
     #[test]
     fn legacy_microsoft_accounts_and_secrets_survive_offline_switch_and_restart() {
+        let ep = Endpoints {
+            client_id: Some("test-app".into()),
+            ..Endpoints::live()
+        };
         let dir = Scratch::new();
         let store = MemoryStore::default();
         std::fs::write(dir.0.join("accounts.json"),r#"{"accounts":[{"uuid":"0123456789abcdef0123456789abcdef","name":"Player"}],"selected":"0123456789abcdef0123456789abcdef"}"#).unwrap();
@@ -280,16 +286,10 @@ mod tests {
             Accounts::load(&dir.0).player(),
             Some(Player::Offline("LocalPlayer".into()))
         );
-        assert!(
-            session(&Endpoints::live(), &store, &dir.0)
-                .unwrap()
-                .is_none()
-        );
+        assert!(session(&ep, &store, &dir.0).unwrap().is_none());
         assert!(store.get(&a.key()).unwrap().is_some());
         select_profile(&dir.0, &a.key()).unwrap();
-        let (active, secret) = session(&Endpoints::live(), &store, &dir.0)
-            .unwrap()
-            .unwrap();
+        let (active, secret) = session(&ep, &store, &dir.0).unwrap().unwrap();
         assert_eq!(active, a);
         assert_eq!(secret.access_token(), "private-Microsoft");
         let metadata = std::fs::read_to_string(dir.0.join("accounts.json")).unwrap();

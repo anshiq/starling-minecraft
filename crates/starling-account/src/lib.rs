@@ -50,6 +50,8 @@ pub fn client_id() -> Option<String> {
 /// Where the requests go: the real services, or a mock in tests.
 #[derive(Clone, Debug)]
 pub struct Endpoints {
+    /// The Azure app ([`client_id`]).
+    pub client_id: Option<String>,
     /// The OAuth 2.0 v2 endpoints for personal accounts (`…/devicecode`, `…/token`).
     pub microsoft: String,
     pub xbox_user: String,
@@ -61,6 +63,7 @@ pub struct Endpoints {
 impl Endpoints {
     pub fn live() -> Self {
         Self {
+            client_id: client_id(),
             microsoft: "https://login.microsoftonline.com/consumers/oauth2/v2.0".into(),
             xbox_user: "https://user.auth.xboxlive.com/user/authenticate".into(),
             xsts: "https://xsts.auth.xboxlive.com/xsts/authorize".into(),
@@ -755,7 +758,9 @@ pub fn session(
             )
         })?;
     let client_id = if account.provider == Provider::Microsoft {
-        client_id().ok_or("Microsoft sign-in has no app configured.")?
+        ep.client_id
+            .clone()
+            .ok_or("Microsoft sign-in has no app configured.")?
     } else {
         String::new()
     };
@@ -840,7 +845,10 @@ impl SignIn {
         std::thread::spawn(move || {
             let set = |s| *thread_state.lock().unwrap() = s;
             let result = (|| {
-                let client_id = client_id().ok_or("Microsoft sign-in has no app configured.")?;
+                let client_id = ep
+                    .client_id
+                    .clone()
+                    .ok_or("Microsoft sign-in has no app configured.")?;
                 let code = device_code(&ep, &client_id)?;
                 set(SignInState::Code(code.clone()));
                 let cancelled = || thread_cancel.load(Ordering::Relaxed);
