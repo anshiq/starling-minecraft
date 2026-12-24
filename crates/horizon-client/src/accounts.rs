@@ -1,4 +1,4 @@
-//! Starling's switchable Microsoft, Ely.by and offline profiles inside the game (crate starling-account; a phone has no
+//! Starling's switchable Microsoft, Ely.by, TLauncher and offline profiles inside the game (crate starling-account; a phone has no
 //! launcher to sign in for it): the secrets sealed by the platform's keystore (the Android
 //! Keystore) in the private folder, the account list beside them, and the session handed to
 //! [`crate::auth`] for online-mode servers, renewed in the background before it runs out. The
@@ -123,6 +123,12 @@ fn use_session(account: &Account, secrets: &starling_account::Secrets) -> Result
         }
         starling_account::Provider::Ely => {
             crate::auth::AuthSession::ely(&account.name, uuid, secrets.access_token())
+        }
+        // TLauncher has no session service: the profile plays as an offline one does, and its
+        // token never reaches what talks to Mojang, Realms or a server.
+        starling_account::Provider::Tlauncher => {
+            crate::auth::clear_current();
+            return Ok(());
         }
     };
     session.xuid = secrets.xuid().map(str::to_owned);
@@ -259,12 +265,12 @@ pub fn player_skin() -> Option<(String, bool)> {
     }
 }
 
-/// The playing Ely.by account's skin as Ely.by named it at the sign-in or the last renewal
-/// (`starling_account::ely`, kept with the account): its URL and whether its arms are slim. None
-/// for another profile, or an Ely.by account Ely.by named no skin for.
-pub fn ely_skin() -> Option<(String, bool)> {
+/// The playing Ely.by or TLauncher account's skin as its provider named it at the sign-in or the
+/// last renewal (`starling_account::{ely, tlauncher}`, kept with the account): its URL and whether
+/// its arms are slim. None for another profile, or an account its provider named no skin for.
+pub fn provider_skin() -> Option<(String, bool)> {
     match player()? {
-        starling_account::Player::Account(account) if account.provider == Provider::Ely => {
+        starling_account::Player::Account(account) if account.provider != Provider::Microsoft => {
             account.skin.map(|(url, model)| (url, model == "slim"))
         }
         _ => None,
@@ -272,7 +278,8 @@ pub fn ely_skin() -> Option<(String, bool)> {
 }
 
 /// Where the playing profile's skin can go besides this game: a Microsoft account's profile (and
-/// how the last upload there went), Ely.by's website, or nowhere for an offline one.
+/// how the last upload there went), Ely.by's website, or nowhere for
+/// a TLauncher or offline one.
 pub fn skin_cloud() -> crate::own_skin::Cloud {
     use crate::own_skin::{Cloud, Upload};
     let Some(starling_account::Player::Account(account)) = player() else {
@@ -280,6 +287,7 @@ pub fn skin_cloud() -> crate::own_skin::Cloud {
     };
     match account.provider {
         Provider::Ely => Cloud::Ely,
+        Provider::Tlauncher => Cloud::Local,
         Provider::Microsoft => {
             let key = account.key();
             Cloud::Microsoft(match &shared().skin_upload {
@@ -443,22 +451,32 @@ pub fn remove(key: String) {
     });
 }
 pub fn sign_in_ely(username: String, password: String, otp: String) {
-    let (generation, cancel) = begin(State::Starting);
-    let working = KeepWorking::new(
-        &format!("sign-in-{generation}"),
-        &crate::lang::get("starling.account.ely_working"),
-    );
-    std::thread::spawn(move || {
-        let _working = working;
-        let result = starling_account::keep_ely(
+    sign_in_with("starling.account.ely_working", move |cancelled| {
+        starling_account::keep_ely(
             store().as_ref(),
             &dir(),
             &username,
             &password,
             &otp,
-            &|| cancel.load(Ordering::Relaxed),
+            cancelled,
         )
-        .and_then(|_| renew(generation));
+    });
+}
+pub fn sign_in_tlauncher(username: String, password: String) {
+    sign_in_with("starling.account.tlauncher_working", move |cancelled| {
+        starling_account::keep_tlauncher(store().as_ref(), &dir(), &username, &password, cancelled)
+    });
+}
+/// A sign-in with a name and a password, off the window thread; `line` says so meanwhile.
+fn sign_in_with(
+    line: &str,
+    keep: impl FnOnce(&dyn Fn() -> bool) -> Result<Account, String> + Send + 'static,
+) {
+    let (generation, cancel) = begin(State::Starting);
+    let working = KeepWorking::new(&format!("sign-in-{generation}"), &crate::lang::get(line));
+    std::thread::spawn(move || {
+        let _working = working;
+        let result = keep(&|| cancel.load(Ordering::Relaxed)).and_then(|_| renew(generation));
         finish(generation, result);
     });
     keep_renewing();

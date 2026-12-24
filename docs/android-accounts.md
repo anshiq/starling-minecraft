@@ -15,6 +15,13 @@ profile and its saved sign-in; worlds and other profiles stay in place.
   opens Ely.by's registration page. This session
   joins servers configured for Ely.by authentication; it does not authenticate
   with Microsoft's session servers or grant Minecraft ownership.
+- **TLauncher** accepts a tlauncher.org username or email and password; accounts
+  are created on its website. TLauncher has no session service, so the profile
+  plays where an offline one does: single player, LAN and servers in offline mode.
+  An online-mode server asks for a Microsoft account. The password goes only to
+  auth.tlauncher.org, and its token is never sent to Mojang, Ely.by or a server.
+  The API is undocumented and may change; when it doesn't answer, a profile
+  already signed in keeps playing.
 - **Offline** saves a name of 1–16 ASCII letters, digits or underscores. It works
   for single player, LAN and servers that allow offline players. It has no
   registration or online authentication.
@@ -44,12 +51,13 @@ see `THIRD_PARTY_NOTICES.md`.
 ## Skins per profile
 
 Options > Skin Customization chooses a skin for the profile that plays now: each
-Microsoft, Ely.by and offline profile keeps its own, in `horizon-skins.json`
+Microsoft, Ely.by, TLauncher and offline profile keeps its own, in `horizon-skins.json`
 beside `options.txt`. A profile that has not chosen one yet wears the skin chosen
 before profiles had their own (`skin:` in `horizon-player.txt`). The skins are
 the 64x64 (or legacy 64x32) PNGs of the `skins/` folder; **Choose a File...**
 imports one on a phone. On an account profile, the first choice of the cycle is
-the account's own skin (Mojang's profile for Microsoft, ely.by for Ely.by),
+the account's own skin (Mojang's profile for Microsoft, ely.by for Ely.by,
+tlauncher.org for TLauncher),
 which the title screen's player also wears.
 
 - **Microsoft**: **Upload to Microsoft profile** sends the chosen skin and its
@@ -60,12 +68,14 @@ which the title screen's player also wears.
   kept in `accounts.json`.
 - **Ely.by**: Ely.by's public API takes no uploads; **Change skin on ely.by**
   opens its skins page. The game shows the account's Ely.by skin by its name.
+- **TLauncher**: the skin is changed on tlauncher.org; the game reads it at the
+  sign-in and once a day.
 - **Offline**: the skin stays in this game.
 
 Capes are not chosen here yet.
 
-On a fresh installation, **Set up Starling** offers Microsoft, Ely.by, offline
-profiles and importing prepared files. Ely.by and offline forms use the setup's
+On a fresh installation, **Set up Starling** offers Microsoft, Ely.by, TLauncher,
+offline profiles and importing prepared files. Ely.by, TLauncher and offline forms use the setup's
 resource-independent card and Android keyboard: no game assets are needed to
 sign in. Registration, password visibility and optional 2FA are available there
 too. Errors retry the chosen provider; Cancel or Back returns to the choice.

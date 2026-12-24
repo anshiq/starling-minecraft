@@ -169,7 +169,33 @@ pub fn keep_ely(
     otp: &str,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Account, String> {
-    let (account, secrets) = ely::authenticate(username, password, otp)?;
+    keep(
+        store,
+        dir,
+        ely::authenticate(username, password, otp)?,
+        cancelled,
+    )
+}
+pub fn keep_tlauncher(
+    store: &dyn SecretStore,
+    dir: &Path,
+    username: &str,
+    password: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Account, String> {
+    keep(
+        store,
+        dir,
+        tlauncher::authenticate(username, password)?,
+        cancelled,
+    )
+}
+fn keep(
+    store: &dyn SecretStore,
+    dir: &Path,
+    (account, secrets): (Account, Secrets),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Account, String> {
     let _lock = account_lock();
     if cancelled() {
         return Err("starling.account.error.sign_in_cancelled".into());

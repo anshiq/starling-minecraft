@@ -330,6 +330,12 @@ impl Wardrobe {
             }
             return;
         }
+        if provider == Provider::Tlauncher && action.is_some() {
+            self.note =
+                "TLauncher skins are managed at tlauncher.org. Local skins and capes can be applied here."
+                    .into();
+            return;
+        }
         let key = self.key.clone();
         let root = self.root.clone();
         let id = client_id.to_owned();
@@ -1198,10 +1204,12 @@ impl Wardrobe {
                         ui,
                         targets,
                         [lx, row, lw, 34.0],
-                        if self.provider == Some(Provider::Microsoft) {
-                            "Upload Selected Skin to Microsoft Profile"
-                        } else {
-                            "Manage Ely.by Cloud Skin on Website"
+                        match self.provider {
+                            Some(Provider::Microsoft) => {
+                                "Upload Selected Skin to Microsoft Profile"
+                            }
+                            Some(Provider::Tlauncher) => "TLauncher Skins Change on Its Website",
+                            _ => "Manage Ely.by Cloud Skin on Website",
                         },
                         Action::WardrobeUpload,
                         false,
