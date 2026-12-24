@@ -391,6 +391,12 @@ pub fn run(app: AndroidApp, home: PathBuf) {
     use winit::event_loop::EventLoop;
     use winit::platform::android::EventLoopBuilderExtAndroid;
     backend::initialize(home.clone());
+    // The launcher's own text is English. No game files are open here, so the messages it shows by
+    // key (a refused sign-in) come from the strings compiled in.
+    horizon_client::lang::set(horizon_client::lang::Language::load(
+        &[],
+        horizon_client::lang::DEFAULT,
+    ));
     APP.with(|slot| *slot.borrow_mut() = Some(app.clone()));
     let mut launcher = launcher::Launcher::new(home);
     let result = EventLoop::builder()

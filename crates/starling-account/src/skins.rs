@@ -46,8 +46,10 @@ pub fn upload_skin(
     if account.key() != key {
         return Err("starling.account.error.cancelled".into());
     }
-    if account.provider != Provider::Microsoft {
-        return Err("starling.skin.error.ely_website".into());
+    match account.provider {
+        Provider::Microsoft => {}
+        Provider::Ely => return Err("starling.skin.error.ely_website".into()),
+        Provider::Tlauncher => return Err("starling.skin.error.tlauncher_website".into()),
     }
     let request = bearer(
         agent().post(&format!("{}/minecraft/profile/skins", ep.minecraft)),

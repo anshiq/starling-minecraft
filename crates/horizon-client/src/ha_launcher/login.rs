@@ -26,13 +26,22 @@ fn login_accent_soft() -> u32 {
     crate::ha_launcher::client::ui_theme::active_theme().accent_soft
 }
 
+fn provider_label(provider: account::Provider) -> &'static str {
+    match provider {
+        account::Provider::Microsoft => "Microsoft",
+        account::Provider::Ely => "Ely.by",
+        account::Provider::Tlauncher => "TLauncher",
+    }
+}
+
 pub(super) struct Login {
     pub choosing: bool,
     pub providers: bool,
     pub offline: bool,
     pub saved_accounts: Vec<Account>,
     pub account_offset: usize,
-    pub ely: bool,
+    /// The provider whose name and password form is open.
+    pub form: Option<account::Provider>,
     pub username: String,
     pub password: String,
     pub otp: String,
@@ -52,7 +61,7 @@ impl Login {
             offline: false,
             saved_accounts: vec![],
             account_offset: 0,
-            ely: false,
+            form: None,
             username: String::new(),
             password: String::new(),
             otp: String::new(),
@@ -84,10 +93,7 @@ impl Login {
         self.profile
             .as_deref()
             .and_then(|name| self.saved_accounts.iter().find(|a| a.name == name))
-            .map(|a| match a.provider {
-                account::Provider::Ely => "Ely.by",
-                account::Provider::Microsoft => "Microsoft",
-            })
+            .map(|a| provider_label(a.provider))
             .unwrap_or("Microsoft")
     }
 
@@ -127,7 +133,7 @@ impl Login {
     }
     pub fn start_device(&mut self, id: &str) {
         self.close();
-        self.ely = false;
+        self.form = None;
         self.choosing = false;
         self.visible = true;
         let id = id.trim();
@@ -157,12 +163,17 @@ impl Login {
         if let Some(task) = &self.task {
             self.state = Some(task.state());
             if let Some(SignInState::Done(result)) = &self.state {
+                let signed_in = result.is_ok();
                 self.message = match result {
                     Ok(a) => format!("Signed in as {}", a.name),
                     Err(e) => e.clone(),
                 };
                 self.task = None;
                 self.refresh_status();
+                // Nothing is left to do here: the launcher's account button shows the name.
+                if signed_in {
+                    self.close();
+                }
                 completed = true;
             }
         }
@@ -172,16 +183,21 @@ impl Login {
         }
         completed
     }
-    pub fn start_ely(&mut self) {
+    pub fn start_form(&mut self) {
         if let Some(task) = self.task.take() {
             task.cancel();
         }
         self.message.clear();
-        self.task = Some(SignIn::start_ely(
+        let (username, password, otp) = (
             self.username.clone(),
             std::mem::take(&mut self.password),
             std::mem::take(&mut self.otp),
-        ));
+        );
+        self.task = Some(if self.form == Some(account::Provider::Tlauncher) {
+            SignIn::start_tlauncher(username, password)
+        } else {
+            SignIn::start_ely(username, password, otp)
+        });
         self.state = Some(SignInState::Starting);
     }
     pub fn field(&self, name: &str) -> Option<&str> {
@@ -379,7 +395,12 @@ impl Login {
                 "Choose an account or play offline".into()
             };
             ("Your accounts", line)
-        } else if self.ely {
+        } else if self.form == Some(account::Provider::Tlauncher) {
+            (
+                "TLauncher account",
+                "Credentials go only to auth.tlauncher.org".into(),
+            )
+        } else if self.form.is_some() {
             (
                 "Ely.by account",
                 "Credentials go only to authserver.ely.by".into(),
@@ -463,8 +484,11 @@ impl Login {
 
         if self.providers {
             let gap = 12.0;
-            let cw = ((w - 40.0 - gap) * 0.5).max(120.0);
-            let ch = ((content_h - 54.0 - gap) * 0.5).clamp(84.0, 96.0);
+            // Two rows on a wide panel; a tall one has the height for three.
+            let columns = if w >= 440.0 { 3 } else { 2 };
+            let rows = 5_usize.div_ceil(columns) as f32;
+            let cw = (w - 40.0 - gap * (columns - 1) as f32) / columns as f32;
+            let ch = ((content_h - 54.0 - gap * (rows - 1.0)) / rows).clamp(84.0, 96.0);
             for (i, (label, note, action, mark)) in [
                 (
                     "Microsoft",
@@ -472,7 +496,18 @@ impl Login {
                     Action::MicrosoftAccount,
                     "M",
                 ),
-                ("Ely.by", "Alternative auth", Action::ElySignIn, "E"),
+                (
+                    "Ely.by",
+                    "Alternative auth",
+                    Action::FormSignIn(account::Provider::Ely),
+                    "E",
+                ),
+                (
+                    "TLauncher",
+                    "Offline-mode servers",
+                    Action::FormSignIn(account::Provider::Tlauncher),
+                    "T",
+                ),
                 (
                     "Offline",
                     "Play without signing in",
@@ -489,8 +524,8 @@ impl Login {
             .into_iter()
             .enumerate()
             {
-                let cx = x + 20.0 + (i % 2) as f32 * (cw + gap);
-                let cy = content_y + (i / 2) as f32 * (ch + gap);
+                let cx = x + 20.0 + (i % columns) as f32 * (cw + gap);
+                let cy = content_y + (i / columns) as f32 * (ch + gap);
                 ui.rounded(cx, cy, cw, ch, 16.0, login_surface());
                 ui.border(cx, cy, cw, ch, 16.0, login_border());
                 ui.rounded(cx + 14.0, cy + 14.0, 34.0, 34.0, 11.0, login_accent_soft());
@@ -557,11 +592,7 @@ impl Login {
                 .take(3)
                 .enumerate()
             {
-                let detail = if account.provider == account::Provider::Ely {
-                    "Ely.by"
-                } else {
-                    "Microsoft"
-                };
+                let detail = provider_label(account.provider);
                 let current = self.profile.as_deref() == Some(account.name.as_str());
                 let cy = content_y + (row + 1) as f32 * (row_h + 6.0);
                 self.account_row(
@@ -613,7 +644,7 @@ impl Login {
             return;
         }
 
-        if self.ely {
+        if let Some(provider) = self.form {
             for (i, (name, label, value, secret, placeholder)) in [
                 (
                     "ely_username",
@@ -638,6 +669,7 @@ impl Login {
                 ),
             ]
             .into_iter()
+            .filter(|field| field.0 != "ely_otp" || provider == account::Provider::Ely)
             .enumerate()
             {
                 let fy = content_y + i as f32 * (field_h + gap);
@@ -688,10 +720,12 @@ impl Login {
                 [x + 20.0, footer_y, w - 40.0, 42.0],
                 if self.pending() {
                     "Signing in..."
+                } else if provider == account::Provider::Tlauncher {
+                    "Sign in to TLauncher"
                 } else {
                     "Sign in to Ely.by"
                 },
-                Action::SubmitEly,
+                Action::SubmitForm,
                 true,
             );
             button(

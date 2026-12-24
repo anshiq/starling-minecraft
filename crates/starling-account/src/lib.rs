@@ -19,9 +19,10 @@ pub mod files;
 pub mod java;
 mod profiles;
 pub mod skins;
+pub mod tlauncher;
 pub use profiles::{
-    Player, activate_profile, add_offline, add_offline_if, keep_ely, remove_profile,
-    remove_profile_if, select_profile, select_profile_if, valid_offline_name,
+    Player, activate_profile, add_offline, add_offline_if, keep_ely, keep_tlauncher,
+    remove_profile, remove_profile_if, select_profile, select_profile_if, valid_offline_name,
 };
 
 static ACCOUNT_LOCK: Mutex<()> = Mutex::new(());
@@ -464,6 +465,7 @@ pub enum Provider {
     #[default]
     Microsoft,
     Ely,
+    Tlauncher,
 }
 
 /// A Minecraft profile, as the game shows and remembers it (no secrets).
@@ -486,6 +488,7 @@ impl Account {
         match self.provider {
             Provider::Microsoft => self.uuid.clone(),
             Provider::Ely => format!("ely{}", self.uuid),
+            Provider::Tlauncher => format!("tl{}", self.uuid),
         }
     }
     /// The UUID as a number, as the game keeps a player's.
@@ -559,7 +562,7 @@ impl Secrets {
     pub fn xuid(&self) -> Option<&str> {
         self.xuid.as_deref()
     }
-    /// Whose token it is: Microsoft's or Ely.by's.
+    /// Whose token it is: Microsoft's, Ely.by's or TLauncher's.
     pub fn provider(&self) -> Provider {
         self.provider
     }
@@ -608,8 +611,10 @@ pub fn fresh(
     if account.provider != secrets.provider {
         return Err("starling.account.error.provider_mismatch".into());
     }
-    if account.provider == Provider::Ely {
-        return ely::fresh(account, secrets);
+    match account.provider {
+        Provider::Microsoft => {}
+        Provider::Ely => return ely::fresh(account, secrets),
+        Provider::Tlauncher => return tlauncher::fresh(account, secrets),
     }
     if secrets.minecraft_expires_at > now() + RENEW_BEFORE {
         return Ok((account.clone(), secrets));

@@ -150,6 +150,21 @@ pub fn fetch(account: &Account, secrets: &Secrets, root: &Path) -> Result<Cache,
                 capes: texture("CAPE").into_iter().collect(),
             }
         }
+        // The skin TLauncher named at the sign-in or the last renewal, kept with the account.
+        Provider::Tlauncher => Snapshot {
+            skins: account
+                .skin
+                .iter()
+                .map(|(url, model)| Texture {
+                    id: "tlauncher-SKIN".into(),
+                    title: "Current TLauncher skin".into(),
+                    url: url.clone(),
+                    active: true,
+                    slim: model == "slim",
+                })
+                .collect(),
+            capes: Vec::new(),
+        },
     };
     let skin = snapshot
         .skins
@@ -177,7 +192,7 @@ fn texture_url(text: &str) -> Result<String, String> {
     let mut url = url::Url::parse(text).map_err(|_| "Invalid cloud texture URL.")?;
     let allowed = matches!(
         url.host_str(),
-        Some("textures.minecraft.net" | "ely.by" | "skinsystem.ely.by")
+        Some("textures.minecraft.net" | "ely.by" | "skinsystem.ely.by" | "auth.tlauncher.org")
     );
     if !allowed
         || !url.username().is_empty()
@@ -236,7 +251,7 @@ fn upload_skin_at(
         return Err("Account and session providers do not match.".into());
     }
     if account.provider != Provider::Microsoft {
-        return Err("Ely.by cloud skins are managed on ely.by; its public API does not expose skin uploads.".into());
+        return Err("Only a Microsoft account's cloud skin can be changed here; change this one on its provider's website.".into());
     }
     let image = read_skin(bytes)?;
     let mut png = std::io::Cursor::new(vec![]);
