@@ -7,7 +7,7 @@
 pub use starling_account::files::Progress;
 use starling_account::files::{Pins, Sources, Wanted};
 pub use starling_account::skins::ELY_SKINS;
-pub use starling_account::{Account, Provider, SignInStage};
+pub use starling_account::{Account, Provider, SignInStage, client_id};
 use starling_account::{Endpoints, MemoryStore, SecretStore, SignIn, SignInState};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
