@@ -57,32 +57,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut threshold = None;
     loop {
         let (id, payload) = c.recv()?;
-        // An older server compresses as soon as it says so, and its login_finished has no options.
-        if version.is_some() {
-            use sunrise_protocol::{
-                buf::{Codec, Reader},
-                ids::login::clientbound as cb,
-            };
-            let mut r = Reader::new(&payload);
-            match id {
-                cb::SETUP_COMPRESSION => c.set_compression(r.varint()?),
-                cb::LOGIN_FINISHED => {
-                    let profile = login::GameProfile::read(&mut r)?;
-                    println!(
-                        "logged in as {} {}",
-                        profile.name,
-                        sunrise_protocol::crypto::uuid_string(profile.uuid)
-                    );
-                    c.send(&login::Serverbound::LoginAcknowledged(Empty).encode())?;
-                    break;
-                }
-                cb::LOGIN_DISCONNECT => {
-                    return Err(login::Disconnect::read(&mut r)?.reason_json.into());
-                }
-                other => println!("login: packet {other}"),
-            }
-            continue;
-        }
         match login::Clientbound::decode(id, &payload)? {
             login::Clientbound::SetupCompression(t) => threshold = Some(t.threshold),
             login::Clientbound::LoginFinished(p) => {
