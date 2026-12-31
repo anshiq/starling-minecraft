@@ -463,7 +463,13 @@ mod tests {
         let overworld = DimensionType::vanilla("minecraft:overworld");
         // Wire biome 2 (our 9) on the block x = 5, z = 6 of every layer, 1 (our 7) elsewhere.
         let blocks: Vec<i32> = (0..4096)
-            .map(|i| if i & 15 == 5 && i >> 4 & 15 == 6 { 2 } else { 1 })
+            .map(|i| {
+                if i & 15 == 5 && i >> 4 & 15 == 6 {
+                    2
+                } else {
+                    1
+                }
+            })
             .collect();
         let section = Wire {
             non_empty: 0,

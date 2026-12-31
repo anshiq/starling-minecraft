@@ -292,7 +292,9 @@ impl SectionCoder {
                 data: Vec::new(),
             };
         }
-        let values: Vec<i32> = (0..BLOCKS).map(|j| net(section.biome_at_block(j))).collect();
+        let values: Vec<i32> = (0..BLOCKS)
+            .map(|j| net(section.biome_at_block(j)))
+            .collect();
         Paletted::from_values(&values, Strategy::BlockBiomes, self.biome_bits)
     }
 }

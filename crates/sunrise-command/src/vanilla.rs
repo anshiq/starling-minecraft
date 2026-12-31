@@ -214,11 +214,19 @@ fn registered_with_features(
     d.executes(clear, "effect.clear");
     let t = d.argument(clear, "targets", ENTITIES);
     d.executes(t, "effect.clear");
-    let e = d.argument(t, "effect", ArgType::ResOrTag(RegistryId::from_static("minecraft:mob_effect")));
+    let e = d.argument(
+        t,
+        "effect",
+        ArgType::ResOrTag(RegistryId::from_static("minecraft:mob_effect")),
+    );
     d.executes(e, "effect.clear");
     let give = d.literal(effect, "give");
     let t = d.argument(give, "targets", ENTITIES);
-    let e = d.argument(t, "effect", ArgType::ResOrTag(RegistryId::from_static("minecraft:mob_effect")));
+    let e = d.argument(
+        t,
+        "effect",
+        ArgType::ResOrTag(RegistryId::from_static("minecraft:mob_effect")),
+    );
     d.executes(e, "effect.give");
     let seconds = d.argument(
         e,
@@ -503,7 +511,11 @@ fn advancement(d: &mut Dispatcher, root: usize) {
         let t = d.argument(a, "targets", PLAYERS);
         for mode in ["only", "from", "until", "through"] {
             let m = d.literal(t, mode);
-            let id = d.argument(m, "advancement", ArgType::Res(RegistryId::from_static("minecraft:advancement")));
+            let id = d.argument(
+                m,
+                "advancement",
+                ArgType::Res(RegistryId::from_static("minecraft:advancement")),
+            );
             d.executes(id, "advancement");
             if mode == "only" {
                 let c = d.argument(id, "criterion", ArgType::Greedy);

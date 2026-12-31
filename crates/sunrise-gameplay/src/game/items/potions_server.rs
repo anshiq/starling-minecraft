@@ -2652,8 +2652,9 @@ pub(in crate::game) fn mob_can_be_affected(
     let effect = effect.trim_start_matches("minecraft:");
     let kind = kind.trim_start_matches("minecraft:");
     let tag = match effect {
-        "infested" | "freezing" | "oozing" | "regeneration" | "poison" | "wither"
-        | "weakness" => format!("minecraft:immune_to_{effect}"),
+        "infested" | "freezing" | "oozing" | "regeneration" | "poison" | "wither" | "weakness" => {
+            format!("minecraft:immune_to_{effect}")
+        }
         _ => return true,
     };
     !tags.contains(&tag, &format!("minecraft:{kind}"))

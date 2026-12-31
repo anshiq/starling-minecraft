@@ -241,7 +241,11 @@ pub(in crate::game) fn on_screen(mut targets: Vec<Target>, (w, h): (f32, f32)) -
 /// where the caller opts in (the creative grid and tabs, an open recipe
 /// book's tabs), as 26.4's keyboard reaches them. Vanilla 26.3 focuses
 /// widgets only, never an inventory's slots or tabs.
-pub(in crate::game) fn keyboard_targets(targets: Vec<Target>, slots: bool, tabs: bool) -> Vec<Target> {
+pub(in crate::game) fn keyboard_targets(
+    targets: Vec<Target>,
+    slots: bool,
+    tabs: bool,
+) -> Vec<Target> {
     targets
         .into_iter()
         .filter(|t| match t.kind {

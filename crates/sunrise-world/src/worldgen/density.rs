@@ -400,7 +400,12 @@ impl Loader {
                         };
                         Ok(UpscaleAxis {
                             mode,
-                            cell_size: int_range(required(&axis, "cell_size")?, "cell_size", 1, 64)?,
+                            cell_size: int_range(
+                                required(&axis, "cell_size")?,
+                                "cell_size",
+                                1,
+                                64,
+                            )?,
                         })
                     };
                     GraphNode::Upscale {

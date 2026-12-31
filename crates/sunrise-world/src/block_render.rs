@@ -640,7 +640,9 @@ impl FaceVisibility {
         match a.skip {
             SkipRendering::Never => false,
             SkipRendering::SameBlock => a.block == b.block,
-            SkipRendering::Ice => (b.flags & FLAG_FACE_OCCLUDING_ICE_TAG) != 0 || a.block == b.block,
+            SkipRendering::Ice => {
+                (b.flags & FLAG_FACE_OCCLUDING_ICE_TAG) != 0 || a.block == b.block
+            }
             SkipRendering::Leaves => !cutout_leaves && b.skip == SkipRendering::Leaves,
             SkipRendering::Liquid => a.fluid.same_family(b.fluid),
             SkipRendering::MangroveRoots => a.block == b.block && vertical,

@@ -6,8 +6,7 @@
 use crate::{
     Result,
     buf::{
-        Bool, Bytes, BytesN, Codec, Ident, Long, Opt, Reader, RestN, Str, StrN, UByte, Uuid,
-        VarInt,
+        Bool, Bytes, BytesN, Codec, Ident, Long, Opt, Reader, RestN, Str, StrN, UByte, Uuid, VarInt,
     },
     packet, packet_enum,
     packets::Empty,

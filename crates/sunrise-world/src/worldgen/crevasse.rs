@@ -18,11 +18,11 @@ use crate::{
     fluid::FluidKind,
     registry::{BlockRegistry, BlockStateId},
 };
-use sunrise_core::{geometry::Direction, jmath, random::RandomSource};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
+use sunrise_core::{geometry::Direction, jmath, random::RandomSource};
 
 fn query<E>(error: PlacementQueryError) -> FeatureExecutionError<E> {
     FeatureExecutionError::Query(error)

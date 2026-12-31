@@ -697,11 +697,10 @@ impl crate::game::ServerGame<'_> {
         } else {
             ParticleType::GustEmitterLarge
         });
-        let packet = self
-            .server
-            .lan
-            .as_ref()
-            .and_then(|lan| explosion_packet(&lan.hub, center, radius, block_count, &emitter, &[]));
+        let packet =
+            self.server.lan.as_ref().and_then(|lan| {
+                explosion_packet(&lan.hub, center, radius, block_count, &emitter, &[])
+            });
         if let Some(packet) = packet {
             self.send_explosion(lp, packet, pushed);
         }

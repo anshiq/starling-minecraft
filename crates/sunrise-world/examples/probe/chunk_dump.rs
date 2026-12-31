@@ -289,15 +289,13 @@ pub fn main() -> Result<(), Error> {
             true,
             None,
         )?,
-        Err(_) => {
-            OverworldGenerator::for_world(
-                data.clone(),
-                seed,
-                "minecraft:normal",
-                &dimension,
-                std::env::var_os("SUNRISE_NO_STRUCTURES").is_none(),
-            )?
-        }
+        Err(_) => OverworldGenerator::for_world(
+            data.clone(),
+            seed,
+            "minecraft:normal",
+            &dimension,
+            std::env::var_os("SUNRISE_NO_STRUCTURES").is_none(),
+        )?,
     };
     let mut worker = generator.worker();
     let old_spec = std::env::var("SUNRISE_OLD_CHUNKS").ok();
