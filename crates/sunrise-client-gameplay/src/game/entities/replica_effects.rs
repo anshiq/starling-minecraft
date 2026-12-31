@@ -312,7 +312,7 @@ mod tests {
         }
     }
 
-    const EXPECTED_SHADOWS: [(&str, Option<(f32, f32)>); 161] = [
+    const EXPECTED_SHADOWS: [(&str, Option<(f32, f32)>); 163] = [
         ("acacia_boat", Some((0.8, 1.0))),
         ("acacia_chest_boat", Some((0.8, 1.0))),
         ("allay", Some((0.4, 1.0))),
