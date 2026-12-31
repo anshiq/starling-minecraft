@@ -1500,11 +1500,8 @@ impl crate::game::ClientGame<'_> {
         // (26.4); the focus starts again on the book's widgets next frame.
         // A dialog takes Tab: the overlay behind it is closed when it is
         // reached again, not by the key the dialog needs.
-        if matches!(nav, Nav::Tab { .. })
-            && self.client.recipe_ui.0.overlay.is_some()
-            && !self.dialog_open()
-        {
-            self.client.recipe_ui.0.overlay = None;
+        if matches!(nav, Nav::Tab { .. }) && self.recipe_overlay_open() && !self.dialog_open() {
+            self.close_recipe_overlay();
             return Some(true);
         }
         if !self.key_focus_screen()
@@ -1636,6 +1633,11 @@ impl crate::game::ClientGame<'_> {
                     self.menu_focus_move(lp, event_loop, dir, focus, &targets);
                 }
             }
+            // Ctrl+Enter on a focused recipe opens its alternatives overlay instead of placing
+            // it (26.4); Ctrl+Space stays the normal placement.
+            (Act::Press, Some(focus))
+                if matches!(key, KeyCode::Enter | KeyCode::NumpadEnter)
+                    && self.recipe_book_ctrl_enter(lp, focus) => {}
             (Act::Press, Some(focus)) => {
                 let focus = self.menu_focus_reveal(focus);
                 self.client.menu_focus.focus = Some(focus);
@@ -1769,10 +1771,7 @@ impl crate::game::ClientGame<'_> {
         }
         if left.is_some_and(|l| l.kind == Kind::Field) && target.kind != Kind::Field {
             // Leaving the recipe book's search for another target unfocuses it (26.4).
-            if let Some(search) = self.client.recipe_ui.0.search.as_mut() {
-                search.focused = false;
-            }
-            self.client.recipe_ui.0.search_drag = false;
+            self.recipe_search_blur();
         }
         if target.kind != Kind::Field {
             if let Some(title) = self.client.title.0.as_mut() {

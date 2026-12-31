@@ -1170,8 +1170,12 @@ fn sample(lp: &mut crate::game::ClientTurn, fluids: &[(sunrise_world::fluid::Flu
         .map(
             |&(fluid, eyes_inside)| sunrise_world::entity_fluid::FluidTracker {
                 fluid,
+                was_in_fluid: false,
+                pos: None,
                 height: 0.9,
                 eyes_inside,
+                touched_while_moving: false,
+                current: None,
             },
         )
         .collect();
