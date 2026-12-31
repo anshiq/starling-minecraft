@@ -15,7 +15,7 @@ pub struct EntityTypeTags {
 
 /// The fixed vanilla tags gameplay asks about, each resolved to one bit per
 /// entity type whenever the membership is bound or reloaded.
-const FLAGS: [(EntityTypeTag, u32); 22] = [
+const FLAGS: [(EntityTypeTag, u32); 25] = [
     (
         EntityTypeTag::BurnInDaylight,
         EntityTypeTags::BURN_IN_DAYLIGHT,
