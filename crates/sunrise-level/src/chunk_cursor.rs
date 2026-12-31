@@ -215,6 +215,10 @@ impl<'a> ChunkCursor<'a> {
     /// [`World::biome_at`].
     #[inline]
     pub fn biome_at(&self, zoom: BiomeZoom, x: i32, y: i32, z: i32) -> Option<u16> {
+        let chunk = self.chunk(x >> 4, z >> 4)?;
+        if chunk.block_biomes() {
+            return Some(chunk.biome(x, y, z));
+        }
         let [qx, qy, qz] = zoom.quart_at_block(BlockPos::new(x, y, z));
         self.noise_biome(qx << 2, qy << 2, qz << 2)
     }

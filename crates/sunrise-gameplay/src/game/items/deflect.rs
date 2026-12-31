@@ -603,8 +603,9 @@ pub(in crate::game) mod tests {
         assert_eq!(vel, look);
     }
 
-    /// A player's blow sends it along `Entity.calculateViewVector(0, 0.001)`, on HotSpot 25.0.4.1
-    /// (0.0, -0.0, 1.0) as double bits: `Mth.sin`'s table leaves no x at that yaw.
+    /// A player's blow sends it along `Entity.calculateViewVector(0, 0.001)`, on HotSpot 25
+    /// (-0.0, -0.0, 1.0) as double bits: 26.4's `Mth.sin` rounds that yaw to the table's zero and
+    /// negates it for the negative angle, so x is -0.0.
     #[test]
     fn a_blow_turns_it_along_vanillas_look() {
         let (mut p, mut vel) = wind_charge();
@@ -618,7 +619,11 @@ pub(in crate::game) mod tests {
         ));
         assert_eq!(
             [vel.x, vel.y, vel.z].map(f64::to_bits),
-            [0, 0x8000_0000_0000_0000, 0x3ff0_0000_0000_0000]
+            [
+                0x8000_0000_0000_0000,
+                0x8000_0000_0000_0000,
+                0x3ff0_0000_0000_0000
+            ]
         );
     }
 

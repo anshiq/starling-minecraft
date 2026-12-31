@@ -2077,17 +2077,19 @@ fn multi_word_demand_masks_cover_384_y_and_skip_unmasked_branches() {
         -1.0,
         1.0,
     ));
+    // The bottom cell's selector (-1.0) is in range: 26.4's `RangeChoiceFunction.Sampler`
+    // samples the first cell's branch whole, so only the out-of-range branch gets a mask.
     let choice_in = interp(noise(42));
     let choice = RangeChoiceSampler {
         input: choice_input.clone(),
-        min_inclusive: -0.2,
+        min_inclusive: -1.5,
         max_exclusive: 0.6,
         when_in_range: choice_in.clone(),
         when_out_of_range: interp(outside_leaf.clone()),
     };
     let choice_ref = RangeChoiceSampler {
         input: choice_input,
-        min_inclusive: -0.2,
+        min_inclusive: -1.5,
         max_exclusive: 0.6,
         when_in_range: choice_in,
         when_out_of_range: Arc::new(Unmasked(interp(noise(41)))),

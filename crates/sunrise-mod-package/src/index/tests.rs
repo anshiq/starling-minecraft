@@ -433,16 +433,17 @@ fn a_project_with_no_usable_version_is_left_out_and_the_rest_loads() {
 #[test]
 fn a_version_naming_a_release_the_index_does_not_list_is_left_out() {
     let mut index = sample();
-    let listed = "26.3-0.1.0";
+    // The listed release is on the fixture version's game line.
+    let game = index.projects[0].versions[0].game.clone();
+    let listed = format!("{game}-0.1.0");
     index.releases = Some(vec![SunriseRelease {
-        tag: listed.into(),
+        tag: listed.clone(),
         commit: "0123456789abcdef0123456789abcdef01234567".into(),
-        line: "26.3-0".into(),
+        line: format!("{game}-0"),
     }]);
     let project = &mut index.projects[0];
     let id = project.id.clone();
-    let game = project.versions[0].game.clone();
-    let tag = |release: &str| Some(listed.replace("0.1.0", release).replace("26.3", &game));
+    let tag = |release: &str| Some(listed.replace("0.1.0", release));
     let mut versions = Vec::new();
     for (version, release) in [
         ("9.0.0", Some("0.2.0")),

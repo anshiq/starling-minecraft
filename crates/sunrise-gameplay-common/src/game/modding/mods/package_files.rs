@@ -226,7 +226,10 @@ pub(in crate::game) mod tests {
         fs::create_dir_all(&path).unwrap();
         fs::write(
             path.join("sunrise-mod.toml"),
-            format!("id='{id}'\nname='{id}'\nversion='1.0.0'\napi='0.2'\nside='both'\n{extra}"),
+            format!(
+                "id='{id}'\nname='{id}'\nversion='1.0.0'\napi='0.2'\nside='both'\ngame='{}'\n{extra}",
+                sunrise_core::version::VERSION_ID
+            ),
         )
         .unwrap();
         path
@@ -243,7 +246,8 @@ pub(in crate::game) mod tests {
             &root.join(NATIVE_DIR),
             "native_demo",
             &format!(
-                "capabilities=['registries']\nnamespaces=['native_extra']\n[native]\ngame='26.3'\nsunrise='{}'\nmixins='{}'\n",
+                "capabilities=['registries']\nnamespaces=['native_extra']\n[native]\ngame='{}'\nsunrise='{}'\nmixins='{}'\n",
+                sunrise_core::version::VERSION_ID,
                 "a".repeat(40),
                 "b".repeat(40)
             ),
@@ -274,7 +278,7 @@ pub(in crate::game) mod tests {
                 mod_api::InstanceDirectory::from_path(Path::new("unused")).unwrap(),
                 mod_api::RuntimeEnvironment::new(
                     mod_api::Dist::Client,
-                    "26.3".into(),
+                    sunrise_core::version::VERSION_ID.into(),
                     "test".into(),
                     false,
                 ),

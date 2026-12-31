@@ -1019,14 +1019,15 @@ mod tab_column_tests {
             column(&[tab(true, 0.0), tab(false, 0.0), tab(false, 0.0)]),
             Some([22.0, 40.0, 37.0, 81.0])
         );
-        // At y = 48, RecipeBookTabButton.extractContents' affine pose rounds the edges
-        // differently from a center-relative calculation.
+        // At y = 48, the tab's affine pose rounds the edges differently from a center-relative
+        // calculation. 26.4's `ItemTabButton.extractContents` squeezes about the tab's middle,
+        // `getY() + getHeight() / 2f`.
         let calls = draw_tabs_for_test((54, 45), &[tab(false, 7.5)]);
         assert_eq!(
             sprite_bounds(&calls, |_, id| is_tab_sprite(id)),
             Some([
                 24.0,
-                f32::from_bits(0x423b_3334),
+                f32::from_bits(0x423a_999a),
                 35.0,
                 f32::from_bits(0x41ed_9998)
             ])
@@ -1142,17 +1143,19 @@ mod tab_column_tests {
                     [65.0, 68.0, 25.0, 25.0],
                     &super::BookWidgetMessage::None,
                 ),
-                (
-                    "recipe_book/page_forward",
-                    WidgetBucket::Button,
-                    [147.0, 174.0, 12.0, 17.0],
-                    &super::BookWidgetMessage::Translate("gui.recipebook.next_page".into()),
-                ),
+                // 26.4's `RecipeBookPage` adds its back button to its children before the
+                // forward one.
                 (
                     "recipe_book/page_backward",
                     WidgetBucket::Button,
                     [92.0, 174.0, 12.0, 17.0],
                     &super::BookWidgetMessage::Translate("gui.recipebook.previous_page".into()),
+                ),
+                (
+                    "recipe_book/page_forward",
+                    WidgetBucket::Button,
+                    [147.0, 174.0, 12.0, 17.0],
+                    &super::BookWidgetMessage::Translate("gui.recipebook.next_page".into()),
                 ),
                 (
                     "recipe_book/overlay_recipe",

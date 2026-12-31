@@ -2987,9 +2987,11 @@ mod tests {
             chunk0.block(0, -64, 0),
             registry.default_state("minecraft:stone").unwrap()
         );
-        assert_eq!(biomes.name(chunk0.biome(0, 0, 0)), "minecraft:desert");
+        // Middle blocks: 26.4 bakes biomes per block through BiomeManager's zoom, which may hand an
+        // edge block a quart of the chunk beside it.
+        assert_eq!(biomes.name(chunk0.biome(8, 0, 8)), "minecraft:desert");
         let chunk1 = terrain.finish(terrain.proto(&mut (), 1, 0).unwrap());
-        assert_eq!(biomes.name(chunk1.biome(0, 0, 0)), "minecraft:plains");
+        assert_eq!(biomes.name(chunk1.biome(8, 0, 8)), "minecraft:plains");
     }
 
     #[test]

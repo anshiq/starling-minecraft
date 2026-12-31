@@ -14,7 +14,8 @@ use sunrise_protocol::{
     registry::{Builtin, Dynamic, Ids, SyncedNames},
 };
 
-const FIRST_CUSTOM_ID: i32 = 122;
+/// The first id after vanilla 26.4's data component types.
+const FIRST_CUSTOM_ID: i32 = sunrise_protocol::item::persistent::BUILTIN_COMPONENT_COUNT as i32;
 
 #[test]
 fn custom_components_survive_save_wire_and_nested_stacks() {

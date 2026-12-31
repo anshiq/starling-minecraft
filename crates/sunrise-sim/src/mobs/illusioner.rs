@@ -339,31 +339,31 @@ mod tests {
         assert!(wobble(1, 10.0).iter().all(|c| c.abs() <= 0.025));
     }
 
-    /// Independent 26.3 bytecode expectations: `IllusionerRenderer.submit` uses quantized
+    /// Independent 26.4 bytecode expectations: `IllusionerRenderer.submit` uses quantized
     /// `Mth.cos(double)` for wobble and `Illusioner.getIllusionOffsets` divides `(ticks - partial)`
     /// by `3.0f` in `f32` before widening to `f64` for `Math.pow(..., 0.25)`.
     #[test]
-    fn wobble_and_offsets_match_vanilla_26_3_math() {
+    fn wobble_and_offsets_match_vanilla_26_4_math() {
         let want_wobble: [[u64; 3]; COPIES] = [
             [
                 0x3f98_1e83_cccc_cccd,
-                0xbf86_4f29_4ccc_cccd,
-                0xbf99_5028_0000_0000,
+                0xbf86_4eda_6666_6667,
+                0xbf99_5040_0000_0000,
             ],
             [
-                0x3f77_3fda_1999_999a,
+                0x3f77_3d67_8000_0000,
                 0xbf47_c8bf_e666_6667,
                 0xbf90_e43c_b333_3333,
             ],
             [
                 0xbf91_d6f9_9999_999a,
-                0x3f84_b39b_e666_6667,
-                0x3f7c_3cc8_3333_3334,
+                0x3f84_b3fa_9999_999a,
+                0x3f7c_3f32_9999_999a,
             ],
             [
                 0xbf99_16b9_4ccc_cccd,
                 0x3f87_db6c_b333_3334,
-                0x3f98_8536_1999_999a,
+                0x3f98_8564_4ccc_cccd,
             ],
         ];
         for (i, want_bits) in want_wobble.into_iter().enumerate() {

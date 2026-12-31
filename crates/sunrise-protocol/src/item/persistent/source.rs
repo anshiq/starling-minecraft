@@ -1372,7 +1372,7 @@ mod tests {
             _ => None,
         };
         let potion = component_from_tag(
-            53,
+            crate::item::component::POTION_CONTENTS,
             &parse(r#"{custom_effects:[{id:"speed",amplifier:-1b}]}"#),
             &ids,
         )
@@ -1384,7 +1384,12 @@ mod tests {
         assert_eq!(r.varint().unwrap(), 1);
         assert_eq!(r.varint().unwrap(), 0);
         assert_eq!(r.varint().unwrap(), 255);
-        let fireworks = component_from_tag(71, &parse("{flight_duration:-1b}"), &ids).unwrap();
+        let fireworks = component_from_tag(
+            crate::item::component::FIREWORKS,
+            &parse("{flight_duration:-1b}"),
+            &ids,
+        )
+        .unwrap();
         assert!(matches!(
             fireworks,
             Component::Fireworks { flight: 255, .. }

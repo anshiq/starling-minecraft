@@ -1815,30 +1815,18 @@ mod fluid_tag_tests {
         let behaviour_doc = json!({
             "blocks": blocks_json,
             "states": behaviour_states,
-            "fluids": [
-                "minecraft:empty",
-                "minecraft:flowing_water",
-                "minecraft:water",
-                "minecraft:flowing_lava",
-                "minecraft:lava",
-            ],
+            // 26.4's fluid registry and state definitions: no flowing elements; water and lava
+            // carry level and source (FlowingFluid.createFluidStateDefinition).
+            "fluids": ["minecraft:empty", "minecraft:water", "minecraft:lava"],
             "fluid_state_definitions": {
                 "minecraft:empty": {"properties": {}, "default": {"id": "minecraft:empty"}},
-                "minecraft:flowing_water": {
-                    "properties": {"falling": ["false", "true"], "level": ["1","2","3","4","5","6","7","8"]},
-                    "default": {"id": "minecraft:flowing_water", "properties": {"falling": "false", "level": "8"}}
-                },
                 "minecraft:water": {
-                    "properties": {"falling": ["false", "true"]},
-                    "default": {"id": "minecraft:water", "properties": {"falling": "false"}}
-                },
-                "minecraft:flowing_lava": {
-                    "properties": {"falling": ["false", "true"], "level": ["1","2","3","4","5","6","7","8"]},
-                    "default": {"id": "minecraft:flowing_lava", "properties": {"falling": "false", "level": "8"}}
+                    "properties": {"level": ["1","2","3","4","5","6","7","8"], "source": ["true", "false"]},
+                    "default": {"id": "minecraft:water", "properties": {"level": "8", "source": "true"}}
                 },
                 "minecraft:lava": {
-                    "properties": {"falling": ["false", "true"]},
-                    "default": {"id": "minecraft:lava", "properties": {"falling": "false"}}
+                    "properties": {"level": ["1","2","3","4","5","6","7","8"], "source": ["true", "false"]},
+                    "default": {"id": "minecraft:lava", "properties": {"level": "8", "source": "true"}}
                 }
             },
             "items": {},

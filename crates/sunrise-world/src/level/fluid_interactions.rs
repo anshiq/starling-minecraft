@@ -315,7 +315,7 @@ impl Slot {
         let vanilla = FluidKind::ALL
             .into_iter()
             .filter(|kind| table.of(*kind).is_some())
-            .fold(0, |mask, kind| mask | kind.mask());
+            .fold(0, |mask, kind| mask | kind_bit(kind));
         self.vanilla.store(vanilla, Ordering::Release);
         self.mods.store(table.mods.len(), Ordering::Release);
         *self
@@ -327,7 +327,7 @@ impl Slot {
     fn may_have(&self, kind: FluidKind) -> bool {
         match kind.mod_fluid() {
             Some(fluid) => fluid.index() < self.mods.load(Ordering::Acquire),
-            None => kind.mask() & self.vanilla.load(Ordering::Acquire) != 0,
+            None => kind_bit(kind) & self.vanilla.load(Ordering::Acquire) != 0,
         }
     }
     fn of(&self, kind: FluidKind) -> Option<Entries> {
@@ -336,6 +336,15 @@ impl Slot {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .of(kind)
             .cloned()
+    }
+}
+
+/// One bit per vanilla kind, flowing apart from source: the table indexes the two forms
+/// separately, while [`FluidKind::mask`] joins them as 26.4's registry does.
+const fn kind_bit(kind: FluidKind) -> u8 {
+    match kind.vanilla_index() {
+        Some(index) => 1 << index,
+        None => 0,
     }
 }
 

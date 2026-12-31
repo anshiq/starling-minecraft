@@ -4477,8 +4477,7 @@
           "const": "LAVA",
           "id": "c:lava",
           "values": [
-            "minecraft:lava",
-            "minecraft:flowing_lava"
+            "minecraft:lava"
           ]
         },
         {
@@ -4519,8 +4518,7 @@
           "const": "WATER",
           "id": "c:water",
           "values": [
-            "minecraft:water",
-            "minecraft:flowing_water"
+            "minecraft:water"
           ]
         }
       ]

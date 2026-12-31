@@ -5,7 +5,8 @@ use sunrise_gameplay_common::game::native_hooks::registered_potions::registered_
 #[test]
 fn vanilla_potions_in_registry_order_with_ids() {
     let ids: Vec<&str> = registered_potions().iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(ids.len(), 46);
+    // 26.4's `Potions` registers freezing and long_freezing after infested.
+    assert_eq!(ids.len(), 48);
     assert_eq!(
         ids[..6],
         [
@@ -20,10 +21,10 @@ fn vanilla_potions_in_registry_order_with_ids() {
     assert_eq!(
         ids[ids.len() - 4..],
         [
-            "minecraft:wind_charged",
-            "minecraft:weaving",
             "minecraft:oozing",
             "minecraft:infested",
+            "minecraft:freezing",
+            "minecraft:long_freezing",
         ]
     );
     let unique: std::collections::HashSet<_> = ids.iter().collect();

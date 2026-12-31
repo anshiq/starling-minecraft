@@ -3208,8 +3208,9 @@ mod tests {
         assert_eq!(item_bob(17.5, 0.3, false), 0.0);
         // A quarter turn lands on `Mth.SIN`'s entry 16384, which is exactly 1.
         assert_eq!(item_bob(15.0, 0.070_796_37, true), 0.2);
-        // Below one table step the sine is entry 0, exactly 0, where `f32::sin` is not.
-        assert_eq!(item_bob(0.0, 0.000_09, true), 0.1);
+        // Below half a table step the sine is entry 0, exactly 0, where `f32::sin` is not
+        // (26.4's `Mth.sin` rounds to the nearest entry: `(long) (angle * 10430.378 + 0.5)`).
+        assert_eq!(item_bob(0.0, 0.000_04, true), 0.1);
     }
     #[test]
     fn a_stack_whose_copies_do_not_spread_draws_once_in_its_pose() {

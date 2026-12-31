@@ -600,8 +600,18 @@ mod tests {
             let volume = DensityVolume::new([2, size_y, 2], [0; 3], [1; 3]).unwrap();
             let mut ctx = SamplerContext::default();
             let mut actual = vec![0.0; volume.size()];
+            // A demand mask asking for every Y. Plain bulk sampling follows 26.4's
+            // `IntervalSelectFunction.Sampler.sampleVolume`, which samples the first cell's
+            // branch whole, so the per-branch masks are exercised through `sample_needed`.
+            let words = mask_words(size_y as usize);
+            let mut needed = vec![0_u64; 4 * words];
+            for column in needed.chunks_exact_mut(words) {
+                for y in 0..size_y as usize {
+                    column[y >> 6] |= 1 << (y & 63);
+                }
+            }
             sampler
-                .sample_volume(&mut ctx, &mut actual, volume)
+                .sample_needed(&mut ctx, &mut actual, volume, &needed)
                 .unwrap();
             for (index, &val) in actual.iter().enumerate() {
                 let y = index % size_y as usize;

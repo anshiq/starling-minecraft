@@ -74,10 +74,11 @@ fn with_transport(accept_b: bool, finish_play: bool, run: impl FnOnce(Arc<Transp
 }
 
 fn expected_custom_payload(channel: &str, body: &[u8]) -> Vec<u8> {
-    // Play clientbound custom_payload packet id is 0x18 (24), followed by VarInt string length,
-    // channel bytes and exact application bytes with no envelope.
+    // Play clientbound custom_payload packet id is 0x19 (25) in 26.4 (add_entity_motion took id 2
+    // in GameProtocols), followed by VarInt string length, channel bytes and exact application
+    // bytes with no envelope.
     let mut packet = vec![
-        0x18,
+        0x19,
         u8::try_from(channel.len()).expect("short ASCII channel"),
     ];
     packet.extend_from_slice(channel.as_bytes());

@@ -1637,9 +1637,17 @@ pub mod tests {
             value(absolute, "flat_raw", "vec2_uncentered"),
             mod_api::CommandArgumentValue::Vec2([5.0, 7.0])
         );
-        // `vec2` refuses local `^` coordinates, matching `Vec2Argument.parse`.
+        // 26.4's `Vec2Argument.parse` (`Coordinates.parseXZ`) takes local `^` coordinates: left 1
+        // and forwards 2 turned by the source's yaw of 45, as `LocalCoordinates.XZ.apply` on the
+        // 26.4 jar gives them (9.292893, 0.12132031).
         let local = "kinds 0 0 0 0 0 0 ^1 ^2 0 0 0 0 0 0 minecraft:overworld {}";
-        assert!(dispatcher.parse(local, &registries).executable().is_err());
+        assert_eq!(
+            value(local, "flat", "vec2"),
+            mod_api::CommandArgumentValue::Vec2([
+                f32::from_bits(0x4114_afb1),
+                f32::from_bits(0x3df8_76c8)
+            ])
+        );
     }
 
     #[cfg(test)]

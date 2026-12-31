@@ -806,15 +806,37 @@ mod tests {
                 },
             },
         });
+        use sunrise_core::{
+            biome::{BiomeZoom, obfuscate_seed},
+            position::BlockPos,
+        };
+
         let terrain = terrain(&stem, LevelShape::OVERWORLD, 5).unwrap();
-        let c0 = chunk(&terrain, 0, 0);
-        // scale 0 => square width 2^(0 + 2) = 4 quart cells = 1 chunk (16 blocks).
-        assert_eq!(c0.biome(0, 0, 0), 0);
-        assert_eq!(c0.biome(15, 64, 15), 0);
-        let c1 = chunk(&terrain, 1, 0);
-        assert_eq!(c1.biome(0, 0, 0), 3);
-        let c2 = chunk(&terrain, 1, 1);
-        assert_eq!(c2.biome(0, 0, 0), 0);
+        // scale 0 => square width 2^(0 + 2) = 4 quart cells = 1 chunk (16 blocks). 26.4 bakes the
+        // biomes per block (CachedChunkBiomeResolver), each block taking the square of the quart
+        // BiomeManager's zoom picks for it, so a chunk's edge blocks may read the next square.
+        let zoom = BiomeZoom::new(obfuscate_seed(5));
+        for (cx, cz) in [(0, 0), (1, 0), (1, 1)] {
+            let c = chunk(&terrain, cx, cz);
+            for y in [0, 64] {
+                for z in 0..16 {
+                    for x in 0..16 {
+                        let [qx, _, qz] =
+                            zoom.quart_at_block(BlockPos::new(cx * 16 + x, y, cz * 16 + z));
+                        let expected = if ((qx >> 2) + (qz >> 2)).rem_euclid(2) == 0 {
+                            0
+                        } else {
+                            3
+                        };
+                        assert_eq!(c.biome(x, y, z), expected, "{cx} {cz}: {x} {y} {z}");
+                    }
+                }
+            }
+        }
+        // A chunk's middle block never leaves its own square.
+        assert_eq!(chunk(&terrain, 0, 0).biome(8, 64, 8), 0);
+        assert_eq!(chunk(&terrain, 1, 0).biome(8, 0, 8), 3);
+        assert_eq!(chunk(&terrain, 1, 1).biome(8, 0, 8), 0);
     }
 
     /// Refuse an absent or malformed holder instead of substituting plains.
@@ -898,8 +920,10 @@ mod tests {
         }
         stem["generator"]["biome_source"] = json!({"type": "the_end"});
         let end = terrain(&stem, LevelShape::OVERWORLD, 3).unwrap();
-        assert_eq!(chunk(&end, 64, 0).biome(0, 0, 0), 8); // central End
-        assert_eq!(chunk(&end, 65, 0).biome(0, 0, 0), 10); // midlands at erosion zero
+        // Middle blocks: 26.4's per-block zoom keeps them in their own chunk's quarts, where an
+        // edge block may take a quart of the chunk beside it.
+        assert_eq!(chunk(&end, 64, 0).biome(8, 0, 8), 8); // central End
+        assert_eq!(chunk(&end, 65, 0).biome(8, 0, 8), 10); // midlands at erosion zero
     }
 
     /// A chest with a loot table at `[3, 70, 5]` of its chunk (its data set twice, the second

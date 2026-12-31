@@ -1395,6 +1395,7 @@ const LOGIN_CLIENTBOUND_CLASSES: &[&str] = &[
     "ClientboundLoginCompressionPacket",
     "ClientboundCustomQueryPacket",
     "ClientboundCookieRequestPacket",
+    "ClientboundApplyOptionsPacket",
 ];
 const CONFIGURATION_CLIENTBOUND_CLASSES: &[&str] = &[
     "ClientboundCookieRequestPacket",
@@ -1418,10 +1419,12 @@ const CONFIGURATION_CLIENTBOUND_CLASSES: &[&str] = &[
     "ClientboundClearDialogPacket",
     "ClientboundShowDialogPacket",
     "ClientboundCodeOfConductPacket",
+    "ClientboundCommandsPacket",
 ];
 const PLAY_CLIENTBOUND_CLASSES: &[&str] = &[
     "ClientboundBundleDelimiterPacket",
     "ClientboundAddEntityPacket",
+    "ClientboundAddEntityMotionPacket",
     "ClientboundAnimatePacket",
     "ClientboundAwardStatsPacket",
     "ClientboundBlockChangedAckPacket",

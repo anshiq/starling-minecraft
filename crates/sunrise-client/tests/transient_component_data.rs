@@ -374,10 +374,10 @@ fn saves_drop_transient_values_and_removals_without_mutating_live_or_wire_data()
     assert!(received.component(component::CREATIVE_SLOT_LOCK).is_some());
     assert!(received.component(42).is_some());
     assert!(received.component(component::MAP_POST_PROCESSING).is_some());
-    let mut names = vec![String::new(); 51];
-    names[20] = "minecraft:creative_slot_lock".into();
+    let mut names = vec![String::new(); component::MAP_POST_PROCESSING as usize + 1];
+    names[component::CREATIVE_SLOT_LOCK as usize] = "minecraft:creative_slot_lock".into();
     names[42] = "minecraft:additional_trade_cost".into();
-    names[50] = "minecraft:map_post_processing".into();
+    names[component::MAP_POST_PROCESSING as usize] = "minecraft:map_post_processing".into();
     let builtin = Builtin {
         registries: [
             (

@@ -353,9 +353,10 @@ impl PhaseA<'_, '_> {
                 let [sx, sy, sz] = self.volume.sizes();
                 let words = mask_words(sy);
                 let mut outside_needed = vec![0u64; sx * sz * words];
-                for z in 0..sz {
-                    for x in 0..sx {
-                        let col_base = (x + z * sx) * words;
+                // 26.4's X, Z, Y layout: a column's mask words sit at `z + x * sz`.
+                for x in 0..sx {
+                    for z in 0..sz {
+                        let col_base = (z + x * sz) * words;
                         let col_mask = needed.map(|n| &n[col_base..col_base + words]);
                         if col_mask.is_some_and(|m| m.iter().all(|&w| w == 0)) {
                             continue;
@@ -401,9 +402,10 @@ impl PhaseA<'_, '_> {
                 } else {
                     Vec::new()
                 };
-                for z in 0..sz {
-                    for x in 0..sx {
-                        let col_base = (x + z * sx) * words;
+                // 26.4's X, Z, Y layout: a column's mask words sit at `z + x * sz`.
+                for x in 0..sx {
+                    for z in 0..sz {
+                        let col_base = (z + x * sz) * words;
                         let col_mask = needed.map(|n| &n[col_base..col_base + words]);
                         if col_mask.is_some_and(|m| m.iter().all(|&w| w == 0)) {
                             continue;
@@ -458,7 +460,7 @@ impl EvalEnv<'_, '_> {
         out: &mut [f32],
         scratch: &mut [f32],
     ) {
-        let [sx, sy, _] = self.volume.sizes();
+        let [_, sy, sz] = self.volume.sizes();
         let (x, z) = col;
         match self.plan.ops[node_id as usize] {
             PlanOp::Constant(value) => out.fill(value),
@@ -485,7 +487,7 @@ impl EvalEnv<'_, '_> {
                 self.plan.beardifiers[idx as usize].sample_volume_column(self.volume, x, z, out);
             }
             PlanOp::Cache(idx) => {
-                let start = self.plan.caches[idx as usize].offset + (x + z * sx) * sy;
+                let start = self.plan.caches[idx as usize].offset + (z + x * sz) * sy;
                 out.copy_from_slice(&self.arena[start..start + sy]);
             }
             PlanOp::Unary { input, op } => {
@@ -639,9 +641,10 @@ fn execute_plan(
             arena,
             volume,
         };
-        for z in 0..sz {
-            for x in 0..sx {
-                let col_offset = (x + z * sx) * sy;
+        // 26.4's X, Z, Y layout (DensityVolume.indexUnchecked).
+        for x in 0..sx {
+            for z in 0..sz {
+                let col_offset = (z + x * sz) * sy;
                 let out = &mut buffer[col_offset..col_offset + sy];
                 env.eval_column(plan.root, (x, z), None, out, scratch);
             }
@@ -943,12 +946,15 @@ mod tests {
         let shared: Arc<dyn DensitySampler> =
             Arc::new(CachingDensitySampler::new(0, interp(Arc::new(Ramp), 4, 8)).unwrap());
         let volume = DensityVolume::new([4, 16, 4], [0; 3], [1; 3]).unwrap();
-        let probe = [0, 4, 0];
+        // At Y 1 the scalar and bulk paths round apart. 26.4's bulk path evaluates
+        // `low + step * y` (PolymorphicUpscaler), exactly 0 at Y 4 where 26.3's repeated
+        // addition left 0x3180_0000, so the probe moved to a Y where the two still differ.
+        let probe = [0, 1, 0];
         let scalar = shared
             .sample_value(&mut SamplerContext::cached(), probe)
             .unwrap();
-        assert_eq!(scalar.to_bits(), 0.0f32.to_bits());
-        let bulk = f32::from_bits(0x3180_0000);
+        assert_eq!(scalar.to_bits(), 0x3d99_9999);
+        let bulk = f32::from_bits(0x3d99_999a);
         // Dense read then coarse eviction leaves the coarse cell; the reverse leaves the dense one.
         for (dense_first, probed) in [(true, scalar), (false, bulk)] {
             let (left, right) = if dense_first {

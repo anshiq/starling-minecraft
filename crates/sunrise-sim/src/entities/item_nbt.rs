@@ -62,12 +62,15 @@ pub fn item_entity_to_nbt(
     tag
 }
 
-/// Load item body fields with `getShortOr` (floored, then narrowed) and read Owner and Thrower with the numeric UUID codec.
+/// Load item body fields with `getShortOr` and read Owner and Thrower with the numeric UUID codec.
+/// 26.4's `FloatTag`/`DoubleTag.shortValue` floor and saturate (`Shorts.saturatedCast((long)
+/// Math.floor(v))`); the integer tags narrow.
 pub fn item_entity_from_nbt(tag: &Tag, position: Vec3, bob_offset: f32) -> Option<ItemEntity> {
     let stack = item_from_nbt(tag.get("Item")?)?;
+    let saturated = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
     let short = |key, default| match tag.get(key) {
-        Some(Tag::Float(v)) => f32::from_bits(*v).floor() as i32 as i16,
-        Some(Tag::Double(v)) => f64::from_bits(*v).floor() as i32 as i16,
+        Some(Tag::Float(v)) => saturated(sunrise_core::mth::floor(f64::from(f32::from_bits(*v)))),
+        Some(Tag::Double(v)) => saturated(sunrise_core::mth::floor(f64::from_bits(*v))),
         other => number(other).unwrap_or(default) as i16,
     };
     Some(ItemEntity {

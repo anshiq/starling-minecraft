@@ -584,7 +584,8 @@ mod tests {
         );
     }
 
-    /// A server's `brigadier:long` node parses as Brigadier's long on the client, not as a
+    /// A server's long node (`minecraft:long` in 26.4's `minecraft:command_argument_type`
+    /// registry, `brigadier:long` before) parses as Brigadier's long on the client, not as a
     /// double over the same bounds: a fraction is refused, and so is a value past a bound, with
     /// `argument.long.low` / `big`, as the server will refuse it.
     #[test]
@@ -606,7 +607,7 @@ mod tests {
                     parser: None,
                     suggestions: None,
                 },
-                argument("total", "brigadier:long", bounds.data, true),
+                argument("total", "minecraft:long", bounds.data, true),
             ],
             root: 1,
         };

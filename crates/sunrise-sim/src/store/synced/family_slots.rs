@@ -45,15 +45,18 @@ const DEFAULT_VILLAGER_DATA: SlotVillagerData = SlotVillagerData {
     level: 1,
 };
 
-const DEFAULT_ITEM_SNOWBALL: i32 = 1132;
-const DEFAULT_ITEM_EGG: i32 = 1148;
-const DEFAULT_ITEM_ENDER_PEARL: i32 = 1265;
-const DEFAULT_ITEM_ENDER_EYE: i32 = 1278;
-const DEFAULT_ITEM_EXPERIENCE_BOTTLE: i32 = 1368;
-const DEFAULT_ITEM_FIRE_CHARGE: i32 = 1369;
-const DEFAULT_ITEM_FIREWORK_ROCKET: i32 = 1393;
-const DEFAULT_ITEM_SPLASH_POTION: i32 = 1442;
-const DEFAULT_ITEM_LINGERING_POTION: i32 = 1445;
+// Item registry ids from 26.4's `minecraft:item` registry (the datagen report's `protocol_id`); the
+// new 26.4 items shifted every id after them.
+const DEFAULT_ITEM_SNOWBALL: i32 = 1155;
+const DEFAULT_ITEM_ICE_BALL: i32 = 1156;
+const DEFAULT_ITEM_EGG: i32 = 1172;
+const DEFAULT_ITEM_ENDER_PEARL: i32 = 1289;
+const DEFAULT_ITEM_ENDER_EYE: i32 = 1302;
+const DEFAULT_ITEM_EXPERIENCE_BOTTLE: i32 = 1393;
+const DEFAULT_ITEM_FIRE_CHARGE: i32 = 1394;
+const DEFAULT_ITEM_FIREWORK_ROCKET: i32 = 1418;
+const DEFAULT_ITEM_SPLASH_POTION: i32 = 1467;
+const DEFAULT_ITEM_LINGERING_POTION: i32 = 1470;
 
 macro_rules! plain_slots_rw {
     ($read:ident, $write:ident, $ty:ty, $( $idx:literal => $field:ident ),+ $(,)?) => {
@@ -1224,6 +1227,7 @@ impl MobSpeciesSlots {
             ),
             entity_types::ZOMBIE
             | entity_types::DROWNED
+            | entity_types::FROSTBITE
             | entity_types::HUSK
             | entity_types::ZOMBIFIED_PIGLIN => Self::Zombie(default_zombie()),
             entity_types::ZOMBIE_VILLAGER => Self::ZombieVillager(
@@ -3612,6 +3616,14 @@ impl ProjectileBody {
                 ProjectileSlots::ThrowableItem(ThrowableItemProjectileSlots {
                     data_item_stack: Identified::fresh(SlotItemStack::new(
                         DEFAULT_ITEM_SNOWBALL,
+                        1,
+                    )),
+                })
+            }
+            entity_types::ICE_BALL => {
+                ProjectileSlots::ThrowableItem(ThrowableItemProjectileSlots {
+                    data_item_stack: Identified::fresh(SlotItemStack::new(
+                        DEFAULT_ITEM_ICE_BALL,
                         1,
                     )),
                 })

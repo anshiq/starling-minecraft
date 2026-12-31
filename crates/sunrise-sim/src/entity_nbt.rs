@@ -4869,7 +4869,7 @@ mod leaf_codecs {
     };
     use crate::{
         entities::ItemEntity,
-        nbt_path::int_value,
+        nbt_path::{byte_value, int_value, short_value},
         store::codec::{Decoded, FamilyCodec},
     };
     use mod_api::{Billboard, ItemDisplayContext, TextAlignment};
@@ -4877,11 +4877,13 @@ mod leaf_codecs {
     fn int(tag: &Compound, key: &str) -> Option<i32> {
         tag.get_str(key).and_then(int_value)
     }
+    /// `CompoundTag.getShort` / `getByte`: 26.4's `NumericTag` narrowing (a float or double
+    /// floors and saturates; an integer narrows).
     fn short(tag: &Compound, key: &str) -> Option<i16> {
-        int(tag, key).map(|v| v as i16)
+        tag.get_str(key).and_then(short_value)
     }
     fn byte(tag: &Compound, key: &str) -> Option<i8> {
-        int(tag, key).map(|v| v as i8)
+        tag.get_str(key).and_then(byte_value)
     }
     fn long(tag: &Compound, key: &str) -> Option<i64> {
         number(tag.get_str(key))

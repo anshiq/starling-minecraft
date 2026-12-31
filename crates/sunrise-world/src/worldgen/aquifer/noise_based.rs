@@ -1706,7 +1706,8 @@ mod tests {
                     for x in 0..sx {
                         let bx = ox.wrapping_add((x as i32).wrapping_mul(tx));
                         let bulk = Self::values(bx, bz).0;
-                        let base = (x + z * sx) * sy;
+                        // 26.4's X, Z, Y layout (DensityVolume.indexUnchecked).
+                        let base = (z + x * sz) * sy;
                         buffer[base..base + sy].fill(bulk);
                     }
                 }

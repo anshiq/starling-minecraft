@@ -1,7 +1,7 @@
 #[cfg(test)]
 pub(crate) mod tests {
 
-    /// `FishingHookRenderer.getPlayerHandPos` in first person on HotSpot 25.0.4.1: the camera at
+    /// `FishingHookRenderer.getPlayerHandPos` in first person on HotSpot 25 with 26.4's `Mth`: the camera at
     /// yaw 30 looking straight up, fov 70 on 854 x 480, the right arm mid-swing (0.5). The
     /// offset from the eye, as double bits.
     #[test]
@@ -14,9 +14,9 @@ pub(crate) mod tests {
                 .to_array()
                 .map(f64::to_bits),
             [
-                0xbfdc_771f_22e0_62d8,
-                0x3fe5_6f4f_fc00_3d1e,
-                0x3fc5_139d_516c_7487,
+                0xbfdc_773d_4556_9f9c,
+                0x3fe5_6f3f_7a42_dab7,
+                0x3fc5_16f3_6636_e47a,
             ]
         );
     }

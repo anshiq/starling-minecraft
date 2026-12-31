@@ -2355,8 +2355,9 @@ pub fn view_vector(yaw: f32, pitch: f32) -> [f64; 3] {
 }
 #[cfg(test)]
 pub mod view_vector_tests {
-    /// `Entity.calculateViewVector` on HotSpot 25.0.4.1 (x86-64) for angles where double-precision `sin`/`cos`
-    /// gave other bits: (pitch, yaw) as float bits, vanilla's x, y and z as double bits.
+    /// `Entity.calculateViewVector` on HotSpot 25 (x86-64) for angles where double-precision `sin`/`cos`
+    /// gave other bits: (pitch, yaw) as float bits, vanilla's x, y and z as double bits. Values from 26.4's
+    /// `Mth.sin`/`Mth.cos` (rounded table index, negated for negative angles, pinned cardinal entries).
     #[test]
     fn the_view_vector_has_vanillas_bits() {
         let cases: [(u32, u32, [u64; 3]); 4] = [
@@ -2364,36 +2365,36 @@ pub mod view_vector_tests {
                 0xc1d5_be2f,
                 0x43b0_17dc,
                 [
-                    0x3fbf_198b_0000_0000,
-                    0x3fdc_c507_6000_0000,
-                    0x3fec_514d_4000_0000,
+                    0x3fbf_13fb_a000_0000,
+                    0x3fdc_c66e_a000_0000,
+                    0x3fec_5165_a000_0000,
                 ],
             ),
             (
                 0x42b4_0000,
                 0x43b4_0001,
                 [
-                    0x0000_0000_0000_0000,
+                    0x8000_0000_0000_0000,
                     0xbff0_0000_0000_0000,
-                    0x3ca1_a626_4000_0000,
+                    0x0000_0000_0000_0000,
                 ],
             ),
             (
                 0xc2ad_4925,
                 0x43a0_0c61,
                 [
-                    0x3fa3_3b12_a000_0000,
-                    0x3fef_f1e7_2000_0000,
-                    0x3fa6_fe4a_e000_0000,
+                    0x3fa3_3a82_4000_0000,
+                    0x3fef_f1f2_e000_0000,
+                    0x3fa6_fec3_c000_0000,
                 ],
             ),
             (
                 0x3b32_7d58,
                 0x4ea6_1ddd,
                 [
-                    0xbfd0_9895_4000_0000,
+                    0xbfd0_9710_e000_0000,
                     0x8000_0000_0000_0000,
-                    0xbfee_e7c7_8000_0000,
+                    0xbfee_e7fb_a000_0000,
                 ],
             ),
         ];

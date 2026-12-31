@@ -1546,8 +1546,9 @@ pub mod tests {
                 pkg.join("sunrise-mod.toml"),
                 format!(
                     "id='{id}'\nname='{id}'\nversion='1.0.0'\napi='0.2'\nside='both'\n\
-                     capabilities=['registries']\n[native]\ngame='26.3'\nsunrise='{}'\n\
+                     capabilities=['registries']\n[native]\ngame='{}'\nsunrise='{}'\n\
                      serves_content={serves}\n",
+                    sunrise_core::version::VERSION_ID,
                     "a".repeat(40),
                 ),
             )
@@ -1563,8 +1564,11 @@ pub mod tests {
         std::fs::write(
             mods_dir.join("runes.smod"),
             sunrise_mod_package::Package::write_files(
-                "id='runes'\nname='Runes'\nversion='1.0.0'\napi='0.2'\nside='both'\n\
-                 capabilities=['registries']\nserved_by='horizon_java'\n",
+                &format!(
+                    "id='runes'\nname='Runes'\nversion='1.0.0'\napi='0.2'\nside='both'\n\
+                     capabilities=['registries']\nserved_by='horizon_java'\ngame='{}'\n",
+                    sunrise_core::version::VERSION_ID
+                ),
                 &[],
             )
             .unwrap(),
@@ -1573,8 +1577,11 @@ pub mod tests {
         std::fs::write(
             mods_dir.join("plain.smod"),
             sunrise_mod_package::Package::write_files(
-                "id='plain'\nname='Plain'\nversion='1.0.0'\napi='0.2'\nside='both'\n\
-                 capabilities=['registries']\n",
+                &format!(
+                    "id='plain'\nname='Plain'\nversion='1.0.0'\napi='0.2'\nside='both'\n\
+                     capabilities=['registries']\ngame='{}'\n",
+                    sunrise_core::version::VERSION_ID
+                ),
                 &[],
             )
             .unwrap(),

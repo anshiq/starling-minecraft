@@ -256,7 +256,7 @@ mod tests {
     use super::escape_vector;
 
     /// `Entity.getCollisionHorizontalEscapeVector` for a boat (`1.375F * Mth.SQRT_OF_TWO` wide) and a player (`0.6F`), from
-    /// the 26.3 jar: x, y and z bits.
+    /// the 26.4 jar (its rounding `Mth.sin`/`Mth.cos`): x, y and z bits.
     #[test]
     fn the_escape_vector_has_vanillas_bits() {
         let boat = f64::from(1.375_f32 * std::f32::consts::SQRT_2);
@@ -265,7 +265,7 @@ mod tests {
                 0.0_f32,
                 [0x8000_0000_0000_0000_u64, 0, 0x3ff4_5b3e_ee2d_6000],
             ),
-            (37.5, [0xbfef_3c66_9270_6fb2, 0, 0x3ff4_5b3e_ee2d_6000]),
+            (37.5, [0xbfef_3dfc_ef43_9fb7, 0, 0x3ff4_5b3e_ee2d_6000]),
             (-123.4, [0x3ff4_5b3e_ee2d_5fff, 0, 0xbfea_d7f5_78b3_3c48]),
             (270.1, [0x3ff4_5b3e_ee2d_6000, 0, 0x3f61_fc85_3cc0_8af5]),
         ] {

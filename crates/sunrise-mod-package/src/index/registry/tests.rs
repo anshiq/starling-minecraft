@@ -198,7 +198,7 @@ fn a_stable_source_file_has_its_kinds_extension() {
 fn stable_source_uses_an_author_url_but_the_index_uses_the_registry_mirror() {
     let s = Scratch::new("author-source");
     let releases = parse_releases(
-        r#"[{"tag":"26.3-0.1.0","commit":"0123456789abcdef0123456789abcdef01234567"}]"#,
+        r#"[{"tag":"26.4-0.1.0","commit":"0123456789abcdef0123456789abcdef01234567"}]"#,
     )
     .unwrap();
     let inputs = Sources {
@@ -1362,19 +1362,19 @@ fn unmet_dependencies_name_the_versions_listed_for_the_game() {
     let none = Vec::<String>::new;
     // A modpack is no mod to depend on; an optional dependency is never required.
     assert_eq!(
-        unmet(&checkout, "26.3", &dependencies),
+        unmet(&checkout, "26.4", &dependencies),
         [("cozy".into(), none()), ("absent".into(), none())]
     );
     // Only versions for the same game count.
-    assert!(unmet(&checkout, "26.4", &dependencies).contains(&("coords_hud".into(), none())));
+    assert!(unmet(&checkout, "26.3", &dependencies).contains(&("coords_hud".into(), none())));
     // A version outside the range is named, so the author sees what is there.
     assert_eq!(
-        unmet(&checkout, "26.3", &[required("coords_hud", "^0.2")]),
+        unmet(&checkout, "26.4", &[required("coords_hud", "^0.2")]),
         [("coords_hud".into(), vec!["0.1.0".to_owned()])]
     );
     // A short label is padded as the resolver pads it.
     checkout.entries[0].versions[0].version = "0.1".into();
-    assert!(unmet(&checkout, "26.3", &[required("coords_hud", "^0.1")]).is_empty());
+    assert!(unmet(&checkout, "26.4", &[required("coords_hud", "^0.1")]).is_empty());
     // A version taken down by hash is not listed.
     checkout.revoked.push(Revoked {
         id: "coords_hud".into(),
@@ -1383,7 +1383,7 @@ fn unmet_dependencies_name_the_versions_listed_for_the_game() {
         date: String::new(),
     });
     assert_eq!(
-        unmet(&checkout, "26.3", &[required("coords_hud", "^0.1")]),
+        unmet(&checkout, "26.4", &[required("coords_hud", "^0.1")]),
         [("coords_hud".into(), none())]
     );
 }

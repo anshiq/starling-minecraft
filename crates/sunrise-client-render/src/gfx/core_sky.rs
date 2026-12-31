@@ -424,31 +424,33 @@ mod tests {
     }
 
     #[test]
-    fn the_disc_and_dark_disc_match_vanilla_26_3_vertex_bits_and_fan_indices() {
-        // Captured directly from vanilla 26.3 `SkyRenderer.buildSkyDisc(16.0f)` and `(-16.0f)` via `Mth.sin/cos`.
+    fn the_disc_and_dark_disc_match_vanilla_26_4_vertex_bits_and_fan_indices() {
+        // Vanilla 26.4 `SkyRenderer.buildSkyDisc(16.0f)` and `(-16.0f)` through `Mth.sin/cos`, which
+        // in 26.4 round to the nearest `Mth.SIN` entry, negate negative angles, and pin the four
+        // cardinal entries to exactly 0, 1, 0 and -1.
         const VANILLA_TOP_BITS: [[u32; 3]; 10] = [
             [0x0000_0000, 0x4180_0000, 0x0000_0000],
-            [0xc400_0000, 0x4180_0000, 0x298d_3132],
+            [0xc400_0000, 0x4180_0000, 0x8000_0000],
             [0xc3b5_04f3, 0x4180_0000, 0xc3b5_04f3],
             [0x0000_0000, 0x4180_0000, 0xc400_0000],
-            [0x43b5_0082, 0x4180_0000, 0xc3b5_04f3],
+            [0x43b5_04f3, 0x4180_0000, 0xc3b5_04f3],
             [0x4400_0000, 0x4180_0000, 0x0000_0000],
             [0x43b5_04f3, 0x4180_0000, 0x43b5_04f3],
-            [0x298d_3132, 0x4180_0000, 0x4400_0000],
+            [0x0000_0000, 0x4180_0000, 0x4400_0000],
             [0xc3b5_04f3, 0x4180_0000, 0x43b5_04f3],
-            [0xc400_0000, 0x4180_0000, 0x298d_3132],
+            [0xc400_0000, 0x4180_0000, 0x0000_0000],
         ];
         const VANILLA_DARK_BITS: [[u32; 3]; 10] = [
             [0x0000_0000, 0xc180_0000, 0x0000_0000],
-            [0x4400_0000, 0xc180_0000, 0x298d_3132],
+            [0x4400_0000, 0xc180_0000, 0x8000_0000],
             [0x43b5_04f3, 0xc180_0000, 0xc3b5_04f3],
             [0x8000_0000, 0xc180_0000, 0xc400_0000],
-            [0xc3b5_0082, 0xc180_0000, 0xc3b5_04f3],
+            [0xc3b5_04f3, 0xc180_0000, 0xc3b5_04f3],
             [0xc400_0000, 0xc180_0000, 0x0000_0000],
             [0xc3b5_04f3, 0xc180_0000, 0x43b5_04f3],
-            [0xa98d_3132, 0xc180_0000, 0x4400_0000],
+            [0x8000_0000, 0xc180_0000, 0x4400_0000],
             [0x43b5_04f3, 0xc180_0000, 0x43b5_04f3],
-            [0x4400_0000, 0xc180_0000, 0x298d_3132],
+            [0x4400_0000, 0xc180_0000, 0x0000_0000],
         ];
         assert_eq!(to_bits(&disc_vertices()), VANILLA_TOP_BITS);
         assert_eq!(to_bits(&dark_disc_vertices()), VANILLA_DARK_BITS);

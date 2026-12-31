@@ -347,8 +347,10 @@ mod tests {
         ] {
             let path = root.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
+            // A package declares the running game line: on 26.4 an untagged one is refused.
+            let line = sunrise_core::version::VERSION_ID;
             let manifest = format!(
-                "id='{id}'\nname='{id}'\nversion='1'\napi='0.2'\ncapabilities=['registries']\n"
+                "id='{id}'\nname='{id}'\nversion='1'\napi='0.2'\ncapabilities=['registries']\ngame='{line}'\n"
             );
             fs::write(
                 path,
