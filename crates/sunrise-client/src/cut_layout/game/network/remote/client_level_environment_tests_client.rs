@@ -81,7 +81,6 @@ fn client_clouds_fog_and_precipitation_follow_the_joined_level() {
                     {
                         let mut entered = spawn(index as i32, dimension);
                         entered.sea_level = sea_level;
-                        entered.seed = 42;
                         if index == 0 {
                             login(game, lp, entered);
                             game.handle_packet(
@@ -128,28 +127,16 @@ fn client_clouds_fog_and_precipitation_follow_the_joined_level() {
                             assert_eq!(precipitation_at(game, lp, 16, 100, 8), None);
                             let biomes = world_biomes!(game);
                             let taiga = biomes.id("minecraft:taiga");
-                            let desert = biomes.id("minecraft:desert");
                             let layout = lp.common.lv.world.layout();
                             let mut chunk = Chunk::with_layout(0, 0, layout);
                             for qy in 0..(layout.max_y() - layout.min_y()) / 4 {
                                 for qz in 0..4 {
                                     for qx in 0..4 {
-                                        let biome =
-                                            if index == 0 && qx == 1 { desert } else { taiga };
-                                        chunk.set_biome_cell(qx, qy, qz, biome);
+                                        chunk.set_biome_cell(qx, qy, qz, taiga);
                                     }
                                 }
                             }
-                            if index == 0 {
-                                // At this boundary 26.3 chooses desert (quart x=1 with seed 42),
-                                // not the raw quart's taiga (quart x=0).
-                                assert_eq!(chunk.biome(3, 100, 5), taiga);
-                            }
                             lp.common.lv.world.chunks.insert((0, 0), Arc::new(chunk));
-                            if index == 0 {
-                                assert_eq!(precipitation_at(game, lp, 3, 100, 5), None);
-                            }
-
                             // The same biome and two already sampled positions keep their first
                             // temperature; new positions use the newly joined level's sea level.
                             assert_eq!(

@@ -204,13 +204,22 @@ pub fn connect_vanilla_to_config(port: u16, name: &str) -> Connection {
         .encode(),
     )
     .unwrap();
+    // 26.4: the threshold comes first; LoginFinished's options turn compression on around the
+    // acknowledgement.
+    let mut threshold = None;
     loop {
         let (id, payload) = c.recv().unwrap();
         match login::Clientbound::decode(id, &payload).unwrap() {
-            login::Clientbound::Compression(p) => c.set_compression(p.threshold),
-            login::Clientbound::LoginFinished(_) => {
-                c.send(&login::Serverbound::LoginAcknowledged(Empty).encode())
-                    .unwrap();
+            login::Clientbound::SetupCompression(p) => threshold = Some(p.threshold),
+            login::Clientbound::LoginFinished(p) => {
+                sunrise_protocol::login_client::apply_connection_options(
+                    &mut c,
+                    p.options,
+                    threshold,
+                    None,
+                    &login::Serverbound::LoginAcknowledged(Empty).encode(),
+                )
+                .unwrap();
                 break;
             }
             other => panic!("unexpected login packet {other:?}"),

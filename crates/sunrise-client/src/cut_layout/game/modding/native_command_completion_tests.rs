@@ -275,11 +275,12 @@ fn custom_id_reads_a_mid_command_identifier_and_sends_its_vanilla_parser() {
                     .find(|node| node.name == "modprobe")
                     .unwrap();
                 let modifier = &packet.nodes[root.children[0] as usize];
-                // 26.3 ArgumentTypeInfos: resource_location is parser 36 and has no properties.
-                assert_eq!(modifier.parser, Some((36, Vec::new())));
+                // 26.4 SerializableArgumentTypes: resource_location is parser 44 and has no
+                // properties.
+                assert_eq!(modifier.parser, Some((44, Vec::new())));
                 assert_eq!(
-                    modifier.suggestions.as_deref(),
-                    Some("minecraft:ask_server")
+                    modifier.suggestions,
+                    Some(sunrise_protocol::packets::play::NodeSuggestions::ask_server())
                 );
                 let vanilla_client = network::from_packet(&packet, &Dispatcher::new());
                 assert!(
@@ -666,13 +667,16 @@ fn a_quotable_argument_reads_a_quoted_phrase_mid_command_and_goes_out_as_a_quota
                         .find(|node| node.name == child)
                         .unwrap()
                 };
-                // 26.3 ArgumentTypeInfos: brigadier:string is parser 5; StringArgumentSerializer
-                // writes QUOTABLE_PHRASE as 1.
+                // 26.4 SerializableArgumentTypes: a quotable phrase is its own parser,
+                // minecraft:quoted_string (42), with no properties.
                 let object = node("open", "object");
-                assert_eq!(object.parser, Some((5, vec![1])));
-                assert_eq!(object.suggestions.as_deref(), Some("minecraft:ask_server"));
+                assert_eq!(object.parser, Some((42, Vec::new())));
+                assert_eq!(
+                    object.suggestions,
+                    Some(sunrise_protocol::packets::play::NodeSuggestions::ask_server())
+                );
                 let title = node("rename", "title");
-                assert_eq!(title.parser, Some((5, vec![1])));
+                assert_eq!(title.parser, Some((42, Vec::new())));
                 assert_eq!(title.suggestions, None);
                 let vanilla_client = network::from_packet(&packet, &Dispatcher::new());
                 for line in [
