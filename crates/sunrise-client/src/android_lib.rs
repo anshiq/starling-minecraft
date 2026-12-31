@@ -26,6 +26,13 @@ pub unsafe extern "C" fn starling_on_create(
 /// android-activity's entry point calls it on the game's thread.
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
+    // Starling's own parts (crates/starling-platform) before anything reads them: the launcher,
+    // which runs before `install_platform`, shows its account errors from Starling's lang files.
+    for result in starling_platform::register() {
+        if let Err(e) = result {
+            log::warn!("Starling: a part of Starling's did not register: {e}");
+        }
+    }
     sunrise_client::android::main(app, install_platform, start);
 }
 
@@ -46,7 +53,8 @@ fn install_platform() -> Result<(), String> {
 
 /// Sunrise's in-game parts Starling ships, registered before the game reads them, as the official
 /// desktop game does (sunrise-official's `register`): the performance overlay (Sunrise Settings,
-/// Extras, Performance Overlay) and auto-reconnect. Then Starling's own (crates/starling-platform).
+/// Extras, Performance Overlay) and auto-reconnect. Starling's own (crates/starling-platform) are
+/// registered earlier, in `android_main`.
 fn register_parts() {
     use sunrise_hooks::{hud, lang, pages, settings};
     let results = [
@@ -58,7 +66,7 @@ fn register_parts() {
         pages::register(&sunrise_reconnect::SECTION),
         hud::register(&sunrise_perf_overlay::LAYER),
     ];
-    for result in results.into_iter().chain(starling_platform::register()) {
+    for result in results {
         if let Err(e) = result {
             log::warn!("Starling: an in-game part did not register: {e}");
         }
