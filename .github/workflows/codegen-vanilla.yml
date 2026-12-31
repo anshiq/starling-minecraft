@@ -1,0 +1,76 @@
+name: codegen-vanilla
+# Temporary (the 26.4 port): this fork has no runner holding an imported copy of the game, so the
+# tables generated from vanilla's sources are regenerated here. It downloads the pinned release
+# from Mojang (checked against research-lock.json), decompiles it with the pinned Vineflower, runs
+# the generators and uploads only the generated Rust files. Nothing of Mojang's is committed or
+# uploaded. Delete this workflow once the port's tables are generated.
+on:
+  # Dispatch needs the file on the default branch; on the port's branch a push of this file runs it.
+  push:
+    branches: [mc-26.4.1]
+    paths: ['.github/workflows/codegen-vanilla.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Download the pinned release into a launcher-shaped folder
+        env:
+          MC: ${{ runner.temp }}/minecraft
+        run: |
+          python3 - <<'EOF'
+          import hashlib, json, os, sys, urllib.request
+          from pathlib import Path
+          sys.path.insert(0, "tools")
+          import lab
+          lock = json.load(open("research-lock.json"))["minecraft"]
+          version, mc = lock["version"], Path(os.environ["MC"])
+          def fetch(url, dest, sha1):
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              data = urllib.request.urlopen(url).read()
+              got = hashlib.sha1(data).hexdigest()
+              if got != sha1:
+                  sys.exit(f"{url}: sha1 {got}, expected {sha1}")
+              dest.write_bytes(data)
+          index = json.load(urllib.request.urlopen(
+              "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"))
+          entry = next(v for v in index["versions"] if v["id"] == version)
+          vjson = mc / "versions" / version / f"{version}.json"
+          fetch(entry["url"], vjson, entry["sha1"])
+          manifest = json.loads(vjson.read_text())
+          d = manifest["downloads"]
+          fetch(d["client"]["url"], mc / "versions" / version / f"{version}.jar", lock["client_sha1"])
+          fetch(d["server"]["url"], mc / "server.jar", lock["server_sha1"])
+          for artifact in lab.client_library_artifacts(manifest):
+              fetch(artifact["url"], mc / "libraries" / artifact["path"], artifact["sha1"])
+          print(f"{version}: jars and {len(lab.client_library_artifacts(manifest))} libraries")
+          EOF
+      - name: Prepare and decompile
+        env:
+          SUNRISE_MINECRAFT_DIR: ${{ runner.temp }}/minecraft
+          SUNRISE_SERVER_JAR: ${{ runner.temp }}/minecraft/server.jar
+        run: |
+          python3 tools/lab.py prepare
+          # 2 = coverage gaps reported (they are listed in the log); anything else is a failure.
+          python3 tools/lab.py decompile --side both --threads 4 --heap 10G || [ $? -eq 2 ]
+      - name: Run the generators
+        run: |
+          python3 tools/generate_entity_classes.py
+          python3 tools/gen_vanilla_tags.py
+          git status --short
+          git diff --stat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-tables
+          path: |
+            crates/sunrise-sim/src/store/classes_generated.rs
+            crates/sunrise-game-data/src/tags/vanilla.rs
+          retention-days: 3
