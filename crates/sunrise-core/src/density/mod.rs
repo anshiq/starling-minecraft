@@ -120,6 +120,19 @@ pub struct LatticeSamples {
     values: Arc<[f32]>,
 }
 impl SamplerContext {
+    /// Terrain's density volume (26.4 `NoiseChunk`'s fused fill). The contract lets positive
+    /// values come back as 1 and negative values strictly above `negative_limit` as -1, since
+    /// the fill only reads their sign there; sampling every value exactly meets it, so the
+    /// generated blocks are the same either way.
+    pub fn sample_terrain(
+        &mut self,
+        sampler: &dyn DensitySampler,
+        output: &mut [f32],
+        volume: DensityVolume,
+        _negative_limit: i32,
+    ) -> Result<(), SampleError> {
+        sampler.sample_volume(self, output, volume)
+    }
     fn with_buffer<T>(
         &mut self,
         size: usize,

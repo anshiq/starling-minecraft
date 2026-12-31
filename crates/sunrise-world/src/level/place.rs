@@ -1404,9 +1404,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 };
                 let tip = table.dir(state, p.vertical_direction);
                 let with_dir = |dir: Direction| {
-                    b.hot_tags
-                        .speleothems
-                        .as_deref()
+                    b.tag("minecraft:speleothems")
                         .is_some_and(|tag| b.in_set(state, tag))
                         && b.instance_of(state, Class::Speleothem)
                         && tip == Some(dir)

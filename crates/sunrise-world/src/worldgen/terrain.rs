@@ -24,6 +24,10 @@ pub trait TerrainBlockStates {
 }
 
 pub trait TerrainAquifer {
+    /// Whether all non-positive densities give the same answer at a fixed position.
+    fn sign_only(&self) -> bool {
+        false
+    }
     fn compute_substance(
         &mut self,
         context: &mut SamplerContext,
@@ -42,6 +46,9 @@ pub trait TerrainAquifer {
     fn note_skipped(&mut self) {}
 }
 impl<P: FluidPicker> TerrainAquifer for DisabledAquifer<P> {
+    fn sign_only(&self) -> bool {
+        true
+    }
     fn compute_substance(
         &mut self,
         _: &mut SamplerContext,

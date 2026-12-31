@@ -856,6 +856,7 @@ mod tests {
             fn modify_armor_effectiveness(&mut self, (): (), (): (), f: f32) -> Result<f32, ()> {
                 Ok(f)
             }
+            fn invalid_armor_clamp(&mut self) {}
         }
         impl DamageReductionWorld for MagicWorld {
             fn armor_value(&mut self) -> Result<i32, ()> {

@@ -509,12 +509,14 @@ fn mid_uuid_fix_accepts_signed_group_on_wolf_owner_uuid() {
 fn legacy_entities_follow_the_26_4_fixers() {
     // Data from before 1.13 is upgraded with the data fixers' tables of the prepared resources.
     set_resources(std::path::Path::new(
-        &std::env::var_os("HORIZON_TEST_RESOURCES").expect("resources"),
+        &std::env::var_os("SUNRISE_TEST_RESOURCES").expect("resources"),
     ));
     // Expected values read from vanilla 26.4's EntityCatSplitFix, EntityZombieVillagerTypeFix and
     // ParticleUnflatteningFix (the 26.3 versions dropped Trusting, started zombie types at the profession
     // and kept an upper-case particle id without its namespace).
-    let upgrade = |old, s: &str| Tag::Compound(upgrade_entity(old, compound(snbt(s))).unwrap());
+    let upgrade = |old, s: &str| {
+        Tag::Compound(upgrade_compound(NbtDataType::EntityTree, old, compound(snbt(s))).unwrap())
+    };
     let ocelot = upgrade(
         1343,
         "{id: \"minecraft:ocelot\", CatType: 0, OwnerUUID: \"x\"}",
