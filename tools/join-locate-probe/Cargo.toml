@@ -7,9 +7,25 @@ publish = false
 [workspace]
 
 [dependencies]
-horizon-mod-runtime = { path = "../../crates/horizon-mod-runtime" }
+# Production sources this probe imports: the store, core hashing, mod vocabulary and mod runtime.
+sunrise-core = { path = "../../crates/sunrise-core" }
+sunrise-sim = { path = "../../crates/sunrise-sim" }
+sunrise-mod-runtime = { path = "../../crates/sunrise-mod-runtime" }
+mod_api = { package = "sunrise-mod-vocab", path = "../../crates/sunrise-mod-vocab" }
+log = "0.4"
+
+[features]
+# Declared so the plain build's `unexpected_cfgs` check accepts the probe's `cfg(test)` gate.
+test-residency-observer = []
 
 [profile.fast]
 inherits = "release"
 opt-level = 2
 lto = false
+
+# Ports mirror vanilla's Java signatures, index loops and generic types one to one.
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"
+needless_range_loop = "allow"
+large_enum_variant = "allow"

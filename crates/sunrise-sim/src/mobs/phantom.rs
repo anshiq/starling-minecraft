@@ -1,0 +1,729 @@
+//! Phantoms: circling an anchor high above, swooping at the player every
+//! eight to twelve seconds, scared off by cats (`Phantom`).
+use super::{
+    EntityBase, Mob, MobEvent, MobWorld, Species, Who,
+    control::MoveKind,
+    goals::{Cx, Goal, MOVE, TARGET, goal_clone, reduced},
+};
+use sunrise_core::geometry::trig::{self, DEG_TO_RAD, Mth, RAD_TO_DEG};
+use sunrise_core::{geometry::Vec3, mth, random::RandomSource};
+
+/// `Phantom.FLAP_DEGREES_PER_TICK`.
+const FLAP_DEGREES_PER_TICK: f32 = 7.448_451;
+
+/// Phantom state in `Extra`: `flag` swooping, `home` the anchor,
+/// `vector` the move target, `phantom_move_speed` the move control's speed.
+pub fn register(m: &mut Mob) {
+    m.ai.mov.kind = MoveKind::Custom;
+    m.extra.phantom_move_speed = 0.1;
+    m.ai.goals.add(1, AttackStrategy { next_sweep: 0 });
+    m.ai.goals.add(
+        2,
+        SweepAttack {
+            scared: false,
+            cat_search: 0,
+        },
+    );
+    m.ai.goals.add(3, CircleAroundAnchor::default());
+    m.ai.targets.add(
+        1,
+        AttackPlayerTarget {
+            next_scan: reduced(20),
+        },
+    );
+}
+/// The `Phantom` constructor's anchor: five blocks above where its body stands.
+pub fn init_home(m: &mut Mob, base: &EntityBase) {
+    let at = base.position();
+    m.extra.home = Some([
+        at.x.floor() as i32,
+        at.y.floor() as i32 + 5,
+        at.z.floor() as i32,
+    ]);
+}
+/// `Phantom.setPhantomSize` with `updatePhantomSizeInfo`: the size, clamped to
+/// 0 to 64, and an attack damage base of 6 plus the size. The box and the
+/// drawn model grow by `1 + 0.15 * size` (the mob's dimensions, `PhantomRenderer.scale`).
+pub fn set_size(m: &mut Mob, size: i32) {
+    use super::finalize::{Attr, set_base};
+    let size = size.clamp(*SIZES.start(), *SIZES.end());
+    if size != m.extra.size {
+        m.extra.size = size;
+        set_base(m, Attr::AttackDamage, f64::from(6 + size));
+    }
+}
+/// `Phantom.setPhantomSize`'s accepted bounds.
+pub const SIZES: std::ops::RangeInclusive<i32> = 0..=64;
+fn can_attack(w: &MobWorld) -> bool {
+    w.selected_player()
+        .is_some_and(|p| p.alive && !p.creative && !p.spectator)
+}
+/// `Phantom.canAttack(level, player, TargetingConditions.DEFAULT)`: as above,
+/// and in sight (`Sensing.hasLineOfSight`), so a roof or a wall hides the player.
+fn can_attack_seen(m: &mut Mob, base: &EntityBase, w: &MobWorld) -> bool {
+    can_attack(w) && m.sees(base, w, Who::Player)
+}
+/// `PhantomAttackPlayerTargetGoal`: every three seconds, the player
+/// within 16 blocks across and 64 up or down.
+#[derive(Clone, Debug)]
+struct AttackPlayerTarget {
+    next_scan: i32,
+}
+impl Goal for AttackPlayerTarget {
+    goal_clone!();
+    #[inline]
+    fn flags(&self) -> u8 {
+        TARGET
+    }
+    #[inline]
+    fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
+        if self.next_scan > 0 {
+            self.next_scan -= 1;
+            return false;
+        }
+        self.next_scan = reduced(60);
+        let Some(p) = cx.w.selected_player() else {
+            return false;
+        };
+        let d = p.position;
+        let at = cx.base.position();
+        let near = (d.x - at.x).abs() <= 16.0 + f64::from(m.width())
+            && (d.y - at.y).abs() <= 64.0
+            && (d.z - at.z).abs() <= 16.0 + f64::from(m.width());
+        if near && can_attack_seen(m, cx.base, cx.w) {
+            m.set_ai_target(cx.base, cx.synced.read(), cx.w, Some(Who::Player));
+            return true;
+        }
+        false
+    }
+    #[inline]
+    fn can_continue(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
+        m.ai.target.is_some() && can_attack_seen(m, cx.base, cx.w)
+    }
+}
+/// `PhantomAttackStrategyGoal`: circle, then swoop.
+#[derive(Clone, Debug)]
+struct AttackStrategy {
+    next_sweep: i32,
+}
+impl AttackStrategy {
+    fn anchor_above_target(m: &mut Mob, cx: &Cx) {
+        let Some(t) = m.ai.target.and_then(|t| cx.w.target_info(t)) else {
+            return;
+        };
+        let y = (t.position.y.floor() as i32 + 20 + m.random.next_int_bound(20).unwrap_or(0))
+            .max(cx.w.sea_level + 1);
+        m.extra.home = Some([t.position.x.floor() as i32, y, t.position.z.floor() as i32]);
+    }
+}
+impl Goal for AttackStrategy {
+    goal_clone!();
+    #[inline]
+    fn flags(&self) -> u8 {
+        0
+    }
+    #[inline]
+    fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
+        m.ai.target.is_some() && can_attack_seen(m, cx.base, cx.w)
+    }
+    #[inline]
+    fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
+        self.next_sweep = reduced(10);
+        m.extra.flag = false;
+        Self::anchor_above_target(m, cx);
+    }
+    #[inline]
+    fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
+        if let Some(a) = m.extra.home {
+            let top = cx.w.motion_blocking_height(a[0], a[2]);
+            m.extra.home = Some([
+                a[0],
+                top + 10 + m.random.next_int_bound(20).unwrap_or(0),
+                a[2],
+            ]);
+        }
+    }
+    #[inline]
+    fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
+        if !m.extra.flag {
+            self.next_sweep -= 1;
+            if self.next_sweep <= 0 {
+                m.extra.flag = true;
+                Self::anchor_above_target(m, cx);
+                self.next_sweep = reduced((8 + m.random.next_int_bound(4).unwrap_or(0)) * 20);
+                let pitch = 0.95 + m.random.next_float() * 0.1;
+                cx.events.push(MobEvent::Sound(
+                    "entity.phantom.swoop",
+                    m.center(cx.base).components(),
+                    10.0,
+                    pitch,
+                ));
+            }
+        }
+    }
+}
+/// `PhantomCircleAroundAnchorGoal`.
+#[derive(Clone, Debug, Default)]
+struct CircleAroundAnchor {
+    angle: f32,
+    distance: f32,
+    height: f32,
+    clockwise: f32,
+}
+impl CircleAroundAnchor {
+    fn select_next(&mut self, m: &mut Mob, base: &EntityBase) {
+        let at = base.position();
+        let a = *m.extra.home.get_or_insert([
+            at.x.floor() as i32,
+            at.y.floor() as i32,
+            at.z.floor() as i32,
+        ]);
+        self.angle += self.clockwise * 15.0 * DEG_TO_RAD;
+        m.extra.vector = [
+            f64::from(a[0]) + f64::from(self.distance * self.angle.mcos()),
+            f64::from(a[1]) + f64::from(-4.0 + self.height),
+            f64::from(a[2]) + f64::from(self.distance * self.angle.msin()),
+        ];
+    }
+}
+fn empty(w: &MobWorld, x: i32, y: i32, z: i32) -> bool {
+    w.facts.get(w.world.block(x, y, z)).name.as_ref() == "minecraft:air"
+}
+impl Goal for CircleAroundAnchor {
+    goal_clone!();
+    #[inline]
+    fn flags(&self) -> u8 {
+        MOVE
+    }
+    #[inline]
+    fn can_use(&mut self, m: &mut Mob, _: &mut Cx) -> bool {
+        m.ai.target.is_none() || !m.extra.flag
+    }
+    #[inline]
+    fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
+        self.distance = 5.0 + m.random.next_float() * 10.0;
+        self.height = -4.0 + m.random.next_float() * 9.0;
+        self.clockwise = if m.random.next_int_bound(2).unwrap_or(0) == 0 {
+            1.0
+        } else {
+            -1.0
+        };
+        self.select_next(m, cx.base);
+    }
+    #[inline]
+    fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
+        if m.random.next_int_bound(reduced(350)).unwrap_or(1) == 0 {
+            self.height = -4.0 + m.random.next_float() * 9.0;
+        }
+        if m.random.next_int_bound(reduced(250)).unwrap_or(1) == 0 {
+            self.distance += 1.0;
+            if self.distance > 15.0 {
+                self.distance = 5.0;
+                self.clockwise = -self.clockwise;
+            }
+        }
+        if m.random.next_int_bound(reduced(450)).unwrap_or(1) == 0 {
+            self.angle = m.random.next_float() * 2.0 * std::f32::consts::PI;
+            self.select_next(m, cx.base);
+        }
+        let t = m.extra.vector;
+        let at = cx.base.position();
+        let d2 = (t[0] - at.x).powi(2) + (t[1] - at.y).powi(2) + (t[2] - at.z).powi(2);
+        if d2 < 4.0 {
+            self.select_next(m, cx.base);
+        }
+        let (x, y, z) = (
+            at.x.floor() as i32,
+            at.y.floor() as i32,
+            at.z.floor() as i32,
+        );
+        if m.extra.vector[1] < at.y && !empty(cx.w, x, y - 1, z) {
+            self.height = self.height.max(1.0);
+            self.select_next(m, cx.base);
+        }
+        if m.extra.vector[1] > at.y && !empty(cx.w, x, y + 1, z) {
+            self.height = self.height.min(-1.0);
+            self.select_next(m, cx.base);
+        }
+    }
+}
+/// `PhantomSweepAttackGoal`: dive at the target, bite on contact.
+#[derive(Clone, Debug)]
+struct SweepAttack {
+    scared: bool,
+    cat_search: u32,
+}
+impl Goal for SweepAttack {
+    goal_clone!();
+    #[inline]
+    fn flags(&self) -> u8 {
+        MOVE
+    }
+    #[inline]
+    fn can_use(&mut self, m: &mut Mob, _: &mut Cx) -> bool {
+        m.ai.target.is_some() && m.extra.flag
+    }
+    #[inline]
+    fn can_continue(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
+        if !can_attack(cx.w) || m.ai.target.is_none() || !m.extra.flag {
+            return false;
+        }
+        if cx.base.tick_count > self.cat_search {
+            self.cat_search = cx.base.tick_count + 20;
+            let cats: Vec<u32> =
+                cx.w.nearby(cx.base.position(), 16.0, |s| {
+                    s.species == Species::Cat && s.alive
+                })
+                .map(|s| s.id)
+                .collect();
+            for cat in &cats {
+                cx.events.push(MobEvent::Hiss { mob: *cat });
+            }
+            self.scared = !cats.is_empty();
+        }
+        !self.scared
+    }
+    #[inline]
+    fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
+        m.set_ai_target(cx.base, cx.synced.read(), cx.w, None);
+        m.extra.flag = false;
+    }
+    #[inline]
+    fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
+        let Some(who) = m.ai.target else {
+            return;
+        };
+        let Some(t) = cx.w.target_info(who) else {
+            return;
+        };
+        let mid = (t.bounds.min_position().y + t.bounds.max_position().y) * 0.5;
+        m.extra.vector = [t.position.x, mid, t.position.z];
+        let reach = m.bounds(cx.base).inflate(Vec3::new(0.2, 0.2, 0.2));
+        if reach.intersects(t.bounds) {
+            super::ai::do_hurt_target(m, who, cx);
+            m.extra.flag = false;
+            // LevelEvent 1039: the client plays the bite at 0.3 volume, a
+            // 0.9-1.0 pitch, and a silent phantom never sends it.
+            if !cx.synced.silent() {
+                let at = cx.base.position();
+                cx.events.push(MobEvent::LevelEvent {
+                    id: 1039,
+                    pos: [
+                        at.x.floor() as i32,
+                        at.y.floor() as i32,
+                        at.z.floor() as i32,
+                    ],
+                    data: 0,
+                });
+            }
+        } else if m.ground.horizontal_collision || m.hurt_time > 0 {
+            m.extra.flag = false;
+        }
+    }
+}
+/// `PhantomMoveControl`: bank toward the move target, faster on a straight
+/// line.
+pub fn move_control(m: &mut Mob, base: &mut EntityBase) {
+    let mut speed = m.extra.phantom_move_speed;
+    if m.ground.horizontal_collision {
+        base.yaw += 180.0;
+        speed = 0.1;
+    }
+    let t = m.extra.vector;
+    let at = base.position();
+    let (mut dx, dy, mut dz) = (t[0] - at.x, t[1] - at.y, t[2] - at.z);
+    let mut sd = (dx * dx + dz * dz).sqrt();
+    if sd.abs() > 1.0e-5 {
+        let scale = 1.0 - (dy * 0.7).abs() / sd;
+        dx *= scale;
+        dz *= scale;
+        sd = (dx * dx + dz * dz).sqrt();
+        let sd2 = (dx * dx + dz * dz + dy * dy).sqrt();
+        let prev = base.yaw;
+        let angle = trig::atan2(dz, dx) as f32;
+        let a = mth::wrap_degrees_f32(base.yaw + 90.0);
+        let b = mth::wrap_degrees_f32(angle * RAD_TO_DEG);
+        base.yaw = mth::approach_degrees(a, b, 4.0) - 90.0;
+        m.body_yaw = base.yaw;
+        if mth::degrees_difference_abs(prev, base.yaw) < 3.0 {
+            speed = mth::approach(speed, 1.8, 0.005 * (1.8 / speed));
+        } else {
+            speed = mth::approach(speed, 0.2, 0.025);
+        }
+        let x_rot = -trig::atan2_degrees(-dy, sd);
+        base.pitch = x_rot;
+        let move_angle = (base.yaw + 90.0) * DEG_TO_RAD;
+        let tx = f64::from(speed * move_angle.mcos()) * (dx / sd2).abs();
+        let tz = f64::from(speed * move_angle.msin()) * (dz / sd2).abs();
+        let ty = f64::from(speed * (x_rot * DEG_TO_RAD).msin()) * (dy / sd2).abs();
+        let v = base.velocity;
+        base.velocity = Vec3::new(
+            v.x + (tx - v.x) * 0.2,
+            v.y + (ty - v.y) * 0.2,
+            v.z + (tz - v.z) * 0.2,
+        );
+    }
+    m.extra.phantom_move_speed = speed;
+    // PhantomBodyRotationControl: the head follows the body.
+    m.head_yaw = m.body_yaw;
+}
+/// `PhantomModel.setupAnim` (flap time offset by the id).
+pub fn anim(_m: &Mob, base: &EntityBase, s: &super::anim::State, p: &mut super::anim::Poses) {
+    let flap = (base.id.get() as f32 * 3.0 + s.age) * FLAP_DEGREES_PER_TICK * DEG_TO_RAD;
+    let wing = flap.mcos() * 16.0 * DEG_TO_RAD;
+    p.zrot("left_wing_base", wing);
+    p.zrot("left_wing_tip", wing);
+    p.zrot("right_wing_base", -wing);
+    p.zrot("right_wing_tip", -wing);
+    let tail = -(5.0 + (flap * 2.0).mcos() * 5.0) * DEG_TO_RAD;
+    p.xrot("tail_base", tail);
+    p.xrot("tail_tip", tail);
+}
+/// The flap sound when a wingbeat begins (`Phantom.isFlapping`).
+pub fn flap_sound(m: &Mob, base: &EntityBase, events: &mut Vec<MobEvent>) {
+    let t = base.id.get() as f32 * 3.0 + base.tick_count as f32;
+    let a = (t * FLAP_DEGREES_PER_TICK * DEG_TO_RAD + std::f32::consts::PI).mcos();
+    let b = ((t + 1.0) * FLAP_DEGREES_PER_TICK * DEG_TO_RAD + std::f32::consts::PI).mcos();
+    if a > 0.0 && b <= 0.0 {
+        events.push(MobEvent::Sound(
+            "entity.phantom.flap",
+            m.center(base).components(),
+            0.95 + 0.05,
+            0.95,
+        ));
+    }
+}
+
+#[cfg(test)]
+#[path = "phantom_dive_tests.rs"]
+mod dive_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mobs::TestMob;
+    use crate::mobs::world::{test_player, with_built_test_world};
+
+    /// The press geometry shared by the pane tests (#4928): a pane wall at
+    /// x=2 (its post spans x 2.4375..2.5625), the player pressed against its
+    /// east face at (2.8625, 64, 2.5) and the phantom pressed against the
+    /// west face at (1.9875, 64.2, 2.5), so the two boxes are 0.125 (the
+    /// pane's thickness) apart and `inflate(0.2)` reaches through.
+    fn press_setup(
+        wall_top: i32,
+    ) -> impl FnOnce(&mut crate::world::World, &sunrise_world::registry::BlockRegistry) {
+        move |world, registry| {
+            for x in -1..=1 {
+                for z in -1..=1 {
+                    world.chunks.insert(
+                        (x, z),
+                        std::sync::Arc::new(crate::chunk::Chunk::empty(x, z)),
+                    );
+                }
+            }
+            let pane = registry.default_state("minecraft:glass_pane").unwrap();
+            for y in 64..wall_top {
+                world.set(2, y, 2, pane).unwrap();
+            }
+        }
+    }
+
+    /// The swoop's bite is a plain box check (`PhantomSweepAttackGoal.tick`:
+    /// `getBoundingBox().inflate(0.2).intersects(target)`), so a phantom
+    /// pressed against the far side of a foot-high pane wall — its eye-ray
+    /// passes over the wall, so the player stays a valid target — bites
+    /// through the pane, exactly as vanilla 26.3 does.
+    #[test]
+    #[ignore = "daily"]
+    fn a_phantom_bites_a_player_pressed_behind_a_foot_high_pane_wall() {
+        assert!(
+            with_built_test_world(&[], press_setup(65), |w, types| {
+                let mut w = w.clone();
+                w.player = Some(test_player(Vec3::new(2.8625, 64.0, 2.5)));
+                let kind = std::sync::Arc::new(types.types["minecraft:phantom"].clone());
+                let mut t = TestMob::new(1, kind, Vec3::new(1.9875, 64.2, 2.5), 0.0);
+                let TestMob {
+                    mob: m,
+                    base,
+                    synced,
+                } = &mut t;
+                register(m);
+                // The eye-ray clears the wall, so targeting holds (#4929's
+                // rule is about roofs and full walls, not foot walls).
+                let mut target = AttackPlayerTarget { next_scan: 0 };
+                let mut events = Vec::new();
+                let mut test_level = crate::health::TestLevel::new(0);
+                let level = &mut test_level.level();
+                let mut cx = Cx {
+                    w: &w,
+                    base: &mut *base,
+                    synced: &mut *synced,
+                    level,
+                    events: &mut events,
+                };
+                m.ai.seen_cache.clear();
+                assert!(target.can_use(m, &mut cx));
+                // Swooping (`PhantomAttackStrategyGoal` set the phase), the
+                // sweep bites on the box overlap alone.
+                m.ai.target = Some(Who::Player);
+                m.extra.flag = true;
+                let mut sweep = SweepAttack {
+                    scared: false,
+                    cat_search: 0,
+                };
+                let mut events = Vec::new();
+                let mut cx = Cx {
+                    w: &w,
+                    base: &mut *base,
+                    synced: &mut *synced,
+                    level,
+                    events: &mut events,
+                };
+                sweep.tick(m, &mut cx);
+                assert!(
+                    events
+                        .iter()
+                        .any(|e| matches!(e, MobEvent::AttackPlayer(..))),
+                    "the swoop should bite through the pane: {events:?}"
+                );
+            }),
+            "vanilla data is missing"
+        );
+    }
+
+    /// A window-height (three-block) pane wall blocks the eye-ray, so
+    /// `PhantomAttackPlayerTargetGoal` never takes the player pressed behind
+    /// it (`TargetingConditions` line of sight) — that gate is what protects
+    /// the player, in Sunrise as in vanilla 26.3; the bite's box check alone
+    /// would reach through the 0.125-thick pane.
+    #[test]
+    #[ignore = "daily"]
+    fn a_phantom_cannot_target_a_player_behind_a_window_of_panes() {
+        assert!(
+            with_built_test_world(&[], press_setup(67), |w, types| {
+                let mut w = w.clone();
+                w.player = Some(test_player(Vec3::new(2.8625, 64.0, 2.5)));
+                let kind = std::sync::Arc::new(types.types["minecraft:phantom"].clone());
+                let mut t = TestMob::new(1, kind, Vec3::new(1.9875, 64.2, 2.5), 0.0);
+                let TestMob {
+                    mob: m,
+                    base,
+                    synced,
+                } = &mut t;
+                register(m);
+                let mut target = AttackPlayerTarget { next_scan: 0 };
+                let mut events = Vec::new();
+                let mut test_level = crate::health::TestLevel::new(0);
+                let level = &mut test_level.level();
+                let mut cx = Cx {
+                    w: &w,
+                    base: &mut *base,
+                    synced: &mut *synced,
+                    level,
+                    events: &mut events,
+                };
+                m.ai.seen_cache.clear();
+                assert!(!target.can_use(m, &mut cx));
+                m.ai.target = Some(Who::Player);
+                m.ai.seen_cache.clear();
+                assert!(!target.can_continue(m, &mut cx));
+            }),
+            "vanilla data is missing"
+        );
+    }
+
+    /// `TargetingConditions.DEFAULT` checks line of sight (#4929): a phantom
+    /// above takes a player in the open, not one boxed in stone or glass.
+    #[test]
+    #[ignore = "daily"]
+    fn a_phantom_cannot_target_a_player_it_cannot_see() {
+        for roof in [None, Some("minecraft:stone"), Some("minecraft:glass")] {
+            assert!(
+                with_built_test_world(
+                    &[],
+                    |world, registry| {
+                        for x in -1..=1 {
+                            for z in -1..=1 {
+                                world.chunks.insert(
+                                    (x, z),
+                                    std::sync::Arc::new(crate::chunk::Chunk::empty(x, z)),
+                                );
+                            }
+                        }
+                        let Some(block) = roof.and_then(|b| registry.default_state(b)) else {
+                            return;
+                        };
+                        // A hollow 5x5x5 box around the player at (0.5, 64, 0.5).
+                        for x in -2i32..=2 {
+                            for y in 63..=67 {
+                                for z in -2i32..=2 {
+                                    let shell = x.abs() == 2 || z.abs() == 2 || y == 63 || y == 67;
+                                    if shell {
+                                        world.set(x, y, z, block).unwrap();
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    |w, types| {
+                        let mut w = w.clone();
+                        w.player = Some(test_player(Vec3::new(0.5, 64.0, 0.5)));
+                        let kind = std::sync::Arc::new(types.types["minecraft:phantom"].clone());
+                        let mut t = TestMob::new(1, kind, Vec3::new(0.5, 80.0, 0.5), 0.0);
+                        let TestMob {
+                            mob: m,
+                            base,
+                            synced,
+                        } = &mut t;
+                        let mut target = AttackPlayerTarget { next_scan: 0 };
+                        let mut events = Vec::new();
+                        let mut test_level = crate::health::TestLevel::new(0);
+                        let level = &mut test_level.level();
+                        let mut cx = Cx {
+                            w: &w,
+                            base: &mut *base,
+                            synced: &mut *synced,
+                            level,
+                            events: &mut events,
+                        };
+                        assert_eq!(target.can_use(m, &mut cx), roof.is_none(), "{roof:?}");
+                        m.ai.target = Some(Who::Player);
+                        m.ai.seen_cache.clear();
+                        assert_eq!(target.can_continue(m, &mut cx), roof.is_none(), "{roof:?}");
+                    },
+                ),
+                "vanilla data is missing"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod anchor_save_tests {
+    use super::*;
+    use crate::entity_nbt::{mob_from_nbt, mob_to_nbt};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use sunrise_core::nbt::Tag;
+
+    /// A phantom at (0.5, 75, 0.5) with the vanilla size 2, and `anchor_pos`
+    /// when it has one. `storeNullable` writes the key only for an anchor.
+    fn saved_phantom(anchor: Option<[i32; 3]>) -> Tag {
+        let mut fields = vec![
+            ("id", Tag::String("minecraft:phantom".into())),
+            (
+                "Pos",
+                Tag::List(vec![
+                    Tag::Double(0.5_f64.to_bits()),
+                    Tag::Double(75.0_f64.to_bits()),
+                    Tag::Double(0.5_f64.to_bits()),
+                ]),
+            ),
+            ("size", Tag::Int(2)),
+        ];
+        if let Some(anchor) = anchor {
+            fields.push(("anchor_pos", Tag::IntArray(anchor.to_vec())));
+        }
+        Tag::compound(fields)
+    }
+
+    fn phantom_types() -> HashMap<String, Arc<crate::mobs::MobType>> {
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let ty = Arc::make_mut(&mut kind);
+        ty.id = "minecraft:phantom".into();
+        ty.species = Species::Phantom;
+        [("minecraft:phantom".into(), kind)].into()
+    }
+
+    /// `Phantom.addAdditionalSaveData` writes `anchor_pos` with `storeNullable`
+    /// and `readAdditionalSaveData` reads it back
+    /// (`input.read("anchor_pos", BlockPos.CODEC).orElse(null)`). Sunrise models
+    /// the anchor in `extra.home` (vanilla's `anchorPoint`) and neither side
+    /// carried it: a phantom saved and reloaded kept the anchor `register` gives
+    /// every new phantom — its own position five blocks up — and circled there
+    /// instead of around the anchor its save named, or around itself as vanilla
+    /// does for a save with no anchor at all.
+    #[test]
+    fn a_phantoms_circling_anchor_survives_the_chunk_save() {
+        let types = phantom_types();
+        let (_, mut m, synced) =
+            mob_from_nbt(&saved_phantom(Some([100, 64, -40])), &types, 1, None).unwrap();
+        assert_eq!(m.extra.home, Some([100, 64, -40]), "the loaded anchor");
+        let base = crate::store::base::EntityBase::new(
+            mod_api::EntityId::new(1).unwrap(),
+            m.kind.type_key,
+            [0; 4],
+            Vec3::new(0.5, 75.0, 0.5),
+            crate::store::base::DEFAULT_MAX_AIR,
+        );
+        // `PhantomCircleAroundAnchorGoal.selectNext` flies around the anchor:
+        // `anchor + (distance*cos(angle), -4 + height, distance*sin(angle))`.
+        let mut circle = CircleAroundAnchor {
+            distance: 10.0,
+            height: 2.0,
+            clockwise: 1.0,
+            angle: 0.0,
+        };
+        circle.select_next(&mut m, &base);
+        let angle = 15.0f32.to_radians();
+        let around = [
+            100.0 + f64::from(10.0f32 * angle.mcos()),
+            64.0 + f64::from(-4.0 + 2.0f32),
+            -40.0 + f64::from(10.0f32 * angle.msin()),
+        ];
+        assert_eq!(
+            m.extra.vector, around,
+            "the circle point, 109.66 / 62 / -37.41 around the anchor"
+        );
+        // What the phantom circles now is what its chunk save keeps.
+        m.extra.home = Some([9, 70, -3]);
+        let source = saved_phantom(Some([100, 64, -40]));
+        let saved = mob_to_nbt(
+            &m,
+            &base,
+            synced.read(),
+            Some(&source),
+            None,
+            |_| None,
+            &Default::default(),
+        );
+        assert_eq!(
+            saved.get("anchor_pos"),
+            Some(&Tag::IntArray(vec![9, 70, -3]))
+        );
+        // A phantom with no anchor: `orElse(null)` on the way in, and no
+        // `anchor_pos` on the way out even when the loaded save had one.
+        let (_, mut loose, loose_synced) =
+            mob_from_nbt(&saved_phantom(None), &types, 2, None).unwrap();
+        assert_eq!(loose.extra.home, None, "a save without anchor_pos");
+        loose.extra.home = None;
+        let stale = saved_phantom(Some([100, 64, -40]));
+        let saved = mob_to_nbt(
+            &loose,
+            &base,
+            loose_synced.read(),
+            Some(&stale),
+            None,
+            |_| None,
+            &Default::default(),
+        );
+        assert_eq!(saved.get("anchor_pos"), None, "no anchor, no key");
+    }
+
+    #[test]
+    fn a_phantoms_look_control_keeps_the_flight_pitch() {
+        let types = phantom_types();
+        let (_, mut m, _) = mob_from_nbt(&saved_phantom(None), &types, 3, None).unwrap();
+        let mut base = crate::store::base::EntityBase::new(
+            mod_api::EntityId::new(3).unwrap(),
+            m.kind.type_key,
+            [0; 4],
+            Vec3::new(0.5, 75.0, 0.5),
+            crate::store::base::DEFAULT_MAX_AIR,
+        );
+        // `PhantomLookControl.tick` is empty, unlike `LookControl.tick`.
+        base.pitch = -22.0;
+        m.look_control_tick(&mut base);
+        assert_eq!(base.pitch, -22.0);
+    }
+}

@@ -6,11 +6,11 @@ import os
 from pathlib import Path
 import subprocess
 
-try:
-    from . import lab, test_rust_parity as base
-except ImportError:
-    import lab
-    import test_rust_parity as base
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools import lab, test_rust_parity as base
 
 
 def corpus():
@@ -26,7 +26,7 @@ def corpus():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--resources", type=Path, default=lab.RESOURCES)
-    parser.add_argument("--profile", choices=["dev", "release"], default="release")
+    parser.add_argument("--profile", choices=["dev", "release", "fast"], default="fast")
     args = parser.parse_args()
     lock, jars, libraries = base.verify_artifacts()
     build = lab.LOCAL / "rust-brewing-fuel-parity"
@@ -36,15 +36,15 @@ def main():
     inputs.write_text("".join(json.dumps(case) + "\n" for case in fixtures), encoding="utf-8")
     classes = build / "classes"
     classes.mkdir(exist_ok=True)
-    sources = lab.ROOT / "mods/horizon/src/test/java/dev/horizonlab/parity"
+    sources = lab.ROOT / "mods/sunrise/src/test/java/dev/sunriselab/parity"
     tested_paths = [Path(__file__), sources / "ParityData.java", sources / "VanillaBrewingFuelOracle.java",
-                    lab.ROOT / "crates/horizon-client-render/examples/brewing_fuel_probe.rs",
-                    lab.ROOT / "crates/horizon-client-render/src/brewing.rs",
-                    lab.ROOT / "crates/horizon-client-render/src/providers.rs",
-                    lab.ROOT / "crates/horizon-items/src/items.rs",
-                    lab.ROOT / "crates/horizon-client/src/menu.rs",
-                    lab.ROOT / "crates/horizon-client/src/game/machines.rs",
-                    lab.ROOT / "crates/horizon-items/src/item_data.rs", lab.ROOT / "Cargo.lock"]
+                    lab.ROOT / "crates/sunrise-client-render/examples/brewing_fuel_probe.rs",
+                    lab.ROOT / "crates/sunrise-level/src/brewing.rs",
+                    lab.ROOT / "crates/sunrise-level/src/providers.rs",
+                    lab.ROOT / "crates/sunrise-items/src/items.rs",
+                    lab.ROOT / "crates/sunrise-sim/src/menu.rs",
+                    lab.ROOT / "crates/sunrise-gameplay/src/game/blocks/machines/mod.rs",
+                    lab.ROOT / "crates/sunrise-items/src/item_data.rs", lab.ROOT / "Cargo.lock"]
     tested_sources = base.source_hashes(tested_paths)
     tested_fixtures = base.source_hashes([inputs])
     dependency_path = os.pathsep.join(map(str, libraries))
@@ -56,16 +56,16 @@ def main():
     run(["javac", "--release", lock["minecraft"]["java_major"], "-proc:none", "-cp",
          str(jars["server"]) + os.pathsep + dependency_path, "-d", classes,
          sources / "ParityData.java", sources / "VanillaBrewingFuelOracle.java"], "compile-java")
-    run(["cargo", "build", "--profile", args.profile, "-p", "horizon-client-render",
+    run(["cargo", "build", "--profile", args.profile, "-p", "sunrise-client-render",
          "--example", "brewing_fuel_probe"], "compile-rust")
-    target = lab.cargo_target() / ("debug" if args.profile == "dev" else "release")
+    target = lab.cargo_target() / ("debug" if args.profile == "dev" else args.profile)
     binary = target / "examples" / ("brewing_fuel_probe.exe" if os.name == "nt" else "brewing_fuel_probe")
     run([binary, args.resources, inputs, build / "rust.txt"], "rust")
     references = []
     for side, jar in jars.items():
         reference = build / (side + ".txt")
         run(["java", "-Xmx512M", "-cp", os.pathsep.join([str(classes), str(jar), dependency_path]),
-             "dev.horizonlab.parity.VanillaBrewingFuelOracle", inputs, reference], side)
+             "dev.sunriselab.parity.VanillaBrewingFuelOracle", inputs, reference], side)
         matched = base.compare(reference, build / "rust.txt")
         references.append({"side": side, "jar_sha256": lab.digest(jar, "sha256"), "matched_lines": matched})
         print(f"{side}: {matched} brewing-fuel output lines match Rust", flush=True)

@@ -4,13 +4,13 @@
     nightly_set.py command     one `/nightly …` comment (nightly-command.yml): checks who asked, updates the set,
                                starts the build and answers in the thread
 
-A comment by Ludovic or by an account in .github/trusted-reviewers.txt, on any issue or pull request. Accounts are
-matched by their numeric GitHub ID, never by login: a login is a name anyone can claim once its owner renames or
-deletes the account, an ID is never reused (docs/release-flow.md "Trusted reviewers"):
+A comment by a council member (.github/council.txt) or by an account in .github/trusted-reviewers.txt, on any issue or
+pull request. Accounts are matched by their numeric GitHub ID, never by login: a login is a name anyone can claim once
+its owner renames or deletes the account, an ID is never reused (docs/release-flow.md "Trusted reviewers"):
 
     /nightly 2640 2642     the set becomes these pull requests, merged onto main in this order; builds now
     /nightly add 2650      adds one, or takes its newest head again; builds now
-    /nightly remove 2640   drops one; builds now. Ludovic's remove also keeps reviewers from adding it back
+    /nightly remove 2640   drops one; builds now. A council member's remove also keeps reviewers from adding it back
     /nightly clear         empties the set: the Nightly is main alone again; builds now
     /nightly status        what the set holds
     /nightly dry-run 2640  builds main + these and signs with a throwaway key; publishes nothing, the set stays
@@ -36,15 +36,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-OWNER = "ludovic111"  # for messages only: who is Ludovic is decided by OWNER_ID
-# ludovic111's numeric GitHub ID (`gh api users/ludovic111 --jq .id`). None fails closed: nobody is the owner until
+OWNER = "UMCEKO"  # for messages only: who the owner is is decided by OWNER_ID
+# UMCEKO's numeric GitHub ID (`gh api users/UMCEKO --jq .id`). None fails closed: nobody is the owner until
 # tools/ci/resolve_reviewer_ids.py has filled it in.
-OWNER_ID: int | None = 136255825
+OWNER_ID: int | None = 11256132
 REVIEWERS = ".github/trusted-reviewers.txt"
+# The council (GOVERNANCE.md, section 11 step 2): every member has the owner's powers here (`/nightly clear` and
+# `remove` that stick, commands while the reviewers are paused, no triage limit). Same `<id> <login>` lines as the
+# reviewers' file, read from main's copy beside this script; a missing file or a line in another form grants nothing.
+COUNCIL = ".github/council.txt"
 CODEOWNERS = ".github/CODEOWNERS"
 # What CODEOWNERS guards today, refused even if the file moved: what builds, signs and checks releases.
-ALWAYS_GUARDED = ["/.github/", "/tools/ci/", "/crates/horizon-release-sign/", "/crates/horizon-server/src/update.rs",
-                  "/launcher/src/backend.rs", "/launcher/links.json"]
+ALWAYS_GUARDED = ["/.github/", "/tools/ci/", "/crates/sunrise-release-sign/", "/crates/sunrise-server/src/update.rs"]
 STATE_BRANCH = "nightly-state"
 BUILD_PREFIX = "nightly/build-"
 MAX_PRS = 30
@@ -157,8 +160,23 @@ def read_reviewers(text: str) -> Reviewers:
     return Reviewers(members, paused, skipped)
 
 
+def read_council(text: str) -> frozenset[int]:
+    """The council file's numeric IDs (`<id> <login>` per line, `#` comments); anything else grants nothing."""
+    ids = set()
+    for raw in text.splitlines():
+        words = raw.split("#", 1)[0].split()
+        if len(words) == 2 and USER_ID.match(words[0]) and LOGIN.match(words[1]):
+            ids.add(int(words[0]))
+    return frozenset(ids)
+
+
+_COUNCIL_PATH = Path(__file__).resolve().parents[2] / COUNCIL
+COUNCIL_IDS: frozenset[int] = read_council(_COUNCIL_PATH.read_text()) if _COUNCIL_PATH.exists() else frozenset()
+
+
 def is_owner_id(user_id: int | None) -> bool:
-    return OWNER_ID is not None and user_id == OWNER_ID
+    """The founder (OWNER_ID) or a council member: the same powers, by numeric ID."""
+    return user_id is not None and ((OWNER_ID is not None and user_id == OWNER_ID) or user_id in COUNCIL_IDS)
 
 
 def is_owner(actor: Actor) -> bool:
@@ -166,17 +184,17 @@ def is_owner(actor: Actor) -> bool:
 
 
 def authorize(actor: Actor, reviewers: Reviewers) -> None:
-    """Ludovic always; a listed reviewer unless the list is paused; nobody else."""
+    """The council always; a listed reviewer unless the list is paused; nobody else."""
     if is_owner(actor):
         return
     if not reviewers.listed(actor.id):
-        raise Refused(f"Only Ludovic and the trusted reviewers listed in `{REVIEWERS}` can pick the Nightly.")
+        raise Refused(f"Only the council and the trusted reviewers listed in `{REVIEWERS}` can pick the Nightly.")
     if reviewers.paused:
-        raise Refused(f"`/nightly` is paused: Ludovic stopped it in `{REVIEWERS}`.")
+        raise Refused(f"`/nightly` is paused: the council stopped it in `{REVIEWERS}`.")
 
 
 def guarded_patterns(codeowners: str) -> list[str]:
-    """The paths CODEOWNERS gives to Ludovic, plus ALWAYS_GUARDED."""
+    """The paths CODEOWNERS guards (the council reviews them), plus ALWAYS_GUARDED."""
     found = [line.split()[0] for line in codeowners.splitlines() if line.strip().startswith("/")]
     return sorted(set(found + ALWAYS_GUARDED))
 
@@ -210,7 +228,7 @@ def check(pr: PullRequest | None, number: int, patterns: list[str]) -> str | Non
     bad = [f for f in pr.files if guarded(f, patterns)]
     if bad:
         more = f" and {len(bad) - 1} more" if len(bad) > 1 else ""
-        return f"#{number} changes `{bad[0]}`{more}, which only Ludovic merges (CODEOWNERS)"
+        return f"#{number} changes `{bad[0]}`{more}, which only the council merges (CODEOWNERS)"
     return None
 
 
@@ -250,7 +268,7 @@ def apply(state: dict, cmd: Command, actor: Actor, now: str, lookup: Callable[[i
     blocked: list[int] = st.setdefault("blocked", [])
     owner = is_owner(actor)
     if cmd.verb == "status":
-        extra = f"\nOnly Ludovic can add these back: {', '.join(f'#{n}' for n in blocked)}." if blocked else ""
+        extra = f"\nOnly the council can add these back: {', '.join(f'#{n}' for n in blocked)}." if blocked else ""
         return Result(state, describe(prs) + extra, False)
     if cmd.verb == "clear":
         st["prs"] = []
@@ -263,8 +281,8 @@ def apply(state: dict, cmd: Command, actor: Actor, now: str, lookup: Callable[[i
             st["blocked"] = blocked + [n for n in cmd.prs if n not in blocked]
     else:  # set, add, dry-run
         if not owner and (held := [n for n in cmd.prs if n in blocked]):
-            raise Refused(f"Ludovic took {', '.join(f'#{n}' for n in held)} out of the Nightly; only he can put "
-                          "it back.")
+            raise Refused(f"The council took {', '.join(f'#{n}' for n in held)} out of the Nightly; only a council "
+                          "member can put it back.")
         problems, asked = [], []
         for n in cmd.prs:
             pr = lookup(n)
@@ -436,14 +454,37 @@ def push(sha: str, ref: str, token: str, cwd: str | None = None, force: bool = F
     return git(*auth(token), "push", "--quiet", "--no-verify", "origin", spec, cwd=cwd, check=False).returncode == 0
 
 
-def builds_today(today: str, cwd: str | None = None) -> list[str]:
-    listed = out("ls-remote", "origin", f"refs/heads/{BUILD_PREFIX}{today}-*", cwd=cwd)
+_MC_VERSION_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?$", re.ASCII)
+
+
+def _build_prefix(target: str | None = None) -> str:
+    if target is None:
+        return BUILD_PREFIX
+    if not _MC_VERSION_RE.fullmatch(target):
+        raise ValueError(f"invalid Minecraft target version: {target!r}")
+    versioned = (
+        target != "26.3"
+        or os.environ.get("VERSIONED_26_3_TAGS", "").strip().lower() in ("1", "true", "on", "yes")
+    )
+    return f"{BUILD_PREFIX}{target}-" if versioned else BUILD_PREFIX
+
+
+def builds_today(today: str, cwd: str | None = None, *, target: str | None = None) -> list[str]:
+    prefix = _build_prefix(target)
+    listed = out("ls-remote", "origin", f"refs/heads/{prefix}{today}-*", cwd=cwd)
     return [line.split("refs/heads/", 1)[1] for line in listed.splitlines() if "refs/heads/" in line]
 
 
-def next_build(today: str, existing: list[str]) -> str:
-    taken = [int(m.group(1)) for b in existing if (m := re.search(r"-(\d+)$", b))]
-    return f"{BUILD_PREFIX}{today}-{max(taken, default=0) + 1}"
+def next_build(today: str, existing: list[str], *, target: str | None = None) -> str:
+    prefix = _build_prefix(target)
+    taken = [
+        int(m.group(1))
+        for b in existing
+        if b.startswith(f"{prefix}{today}-") and (m := re.search(r"-(\d+)$", b))
+    ]
+    if not taken and target is None:
+        taken = [int(m.group(1)) for b in existing if (m := re.search(r"-(\d+)$", b))]
+    return f"{prefix}{today}-{max(taken, default=0) + 1}"
 
 
 # --- the state branch ------------------------------------------------------------------------------------------
@@ -524,9 +565,10 @@ def answer(repo: str, issue: str, text: str) -> None:
     gh("api", f"repos/{repo}/issues/{issue}/comments", "-f", f"body=🤖 Nightly: {text}")
 
 
-def dispatch(repo: str, issue: str, request: str, dry_run: list[dict] | None) -> str:
+def dispatch(repo: str, issue: str, request: str, dry_run: list[dict] | None, ref: str | None = None) -> str:
     """Starts `nightly build` for this request; returns its run's URL once GitHub lists it."""
-    args = ["workflow", "run", "nightly-build.yml", "--repo", repo, "--ref", "main", "-f", f"issue={issue}",
+    target_ref = ref or "main"
+    args = ["workflow", "run", "nightly-build.yml", "--repo", repo, "--ref", target_ref, "-f", f"issue={issue}",
             "-f", f"request={request}", "-f", "force=true"]
     if dry_run is not None:
         args += ["-f", "dry_run=true", "-f", "prs=" + " ".join(f"{e['number']}@{e['head']}" for e in dry_run)]
