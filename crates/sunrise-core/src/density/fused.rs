@@ -376,6 +376,11 @@ impl PhaseA<'_, '_> {
                         }
                     }
                 }
+                // 26.4's `RangeChoice` bulk path never evaluates a branch no cell selects, as the
+                // plain path does (`RangeChoiceSampler::sample_needed`).
+                if outside_needed.iter().all(|&word| word == 0) {
+                    return Ok(());
+                }
                 self.run(when_out_of_range, Some(&outside_needed))
             }
             PlanOp::Lerp {

@@ -1550,8 +1550,8 @@ impl MobSpeciesSlots {
             },
             Self::Zombie(z) => read_zombie_plain(z, index),
             Self::ZombieVillager(z, s) => match index {
-                16..=18 => read_zombie_plain(z, index),
-                19..=21 => read_zombie_villager_plain(s, index),
+                16..=19 => read_zombie_plain(z, index),
+                20..=22 => read_zombie_villager_plain(s, index),
                 _ => None,
             },
             Self::Allay(s) => read_allay_plain(s, index),
@@ -1818,8 +1818,8 @@ impl MobSpeciesSlots {
             },
             Self::Zombie(z) => write_zombie_plain(z, index, value),
             Self::ZombieVillager(z, s) => match index {
-                16..=18 => write_zombie_plain(z, index, value),
-                19..=21 => write_zombie_villager_plain(s, index, value),
+                16..=19 => write_zombie_plain(z, index, value),
+                20..=22 => write_zombie_villager_plain(s, index, value),
                 _ => None,
             },
             Self::Allay(s) => write_allay_plain(s, index, value),

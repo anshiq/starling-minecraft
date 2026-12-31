@@ -1689,7 +1689,9 @@ mod fluid_tag_tests {
         let tags = load_fluid_tags(root).unwrap();
         assert_eq!(tags.water, 4 | 2);
         assert_eq!(tags.lava, 16 | 8);
-        assert_eq!(tags.supports_frogspawn, 2 | 4 | 16);
+        // c:water's own value is minecraft:water alone in 26.4 (its fluid registry has no flowing
+        // fluids); flowing water still matches through `FluidKind::mask`, as `fluid_in` reads it.
+        assert_eq!(tags.supports_frogspawn, 4 | 16);
         assert_eq!(tags.supports_lily_pad, 8);
         assert_eq!(tags.bubble_column_can_occupy, 4);
         assert_eq!(tags.supports_sugar_cane_adjacently, 0);

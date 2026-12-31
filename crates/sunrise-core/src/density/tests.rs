@@ -2335,7 +2335,15 @@ fn fused_overworld_shaped_dag_matches_sample_volume_and_cache_observers() {
             "output mismatch for {label}"
         );
         assert_eq!(cache0_input.calls.load(Ordering::Relaxed), 2, "{label}");
-        assert_eq!(cache1_input.calls.load(Ordering::Relaxed), 2, "{label}");
+        // cache1 is read only by the out-of-range branch: 26.4's range choice never evaluates a
+        // branch no cell selects, so with every cell in range neither path fills it.
+        let all_in_range = label == "all_in_range_toggle";
+        let cache1_fills = if all_in_range { 0 } else { 2 };
+        assert_eq!(
+            cache1_input.calls.load(Ordering::Relaxed),
+            cache1_fills,
+            "{label}"
+        );
 
         for pos in observer_points {
             assert_eq!(
@@ -2350,6 +2358,16 @@ fn fused_overworld_shaped_dag_matches_sample_volume_and_cache_observers() {
             );
         }
         assert_eq!(cache0_input.calls.load(Ordering::Relaxed), 2, "{label}");
-        assert_eq!(cache1_input.calls.load(Ordering::Relaxed), 2, "{label}");
+        // An unfilled cache computes each observed point once in each context.
+        let observed = if all_in_range {
+            observer_points.len() * 2
+        } else {
+            0
+        };
+        assert_eq!(
+            cache1_input.calls.load(Ordering::Relaxed),
+            cache1_fills + observed,
+            "{label}"
+        );
     }
 }
