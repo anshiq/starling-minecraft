@@ -467,7 +467,7 @@ impl Launcher {
             self.login.providers = true;
             self.login.choosing = false;
             self.login.offline = false;
-            self.login.ely = false;
+            self.login.form = None;
             self.login.visible = true;
             return Ok(());
         }

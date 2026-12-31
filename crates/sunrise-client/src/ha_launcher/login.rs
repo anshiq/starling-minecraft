@@ -519,10 +519,11 @@ impl Login {
                 ),
             ]
             .into_iter()
-            // The online build (starling_account::OFFLINE off) has no Ely.by or offline choice.
+            // The online build (starling_account::OFFLINE off) has no Ely.by, TLauncher or offline
+            // choice.
             .filter(|(_, _, action, _)| {
                 starling_account::OFFLINE
-                    || !matches!(action, Action::ElySignIn | Action::OfflineAccount)
+                    || !matches!(action, Action::FormSignIn(_) | Action::OfflineAccount)
             })
             .enumerate()
             {
