@@ -5,15 +5,15 @@
 //! `DANGER_DETECTED_RECENTLY` memory and the `ArmadilloBallUp` behaviour are
 //! kept in `State`; the walking behaviours are the goals of `register`.
 //! AnimState states: roll out, roll up, peek.
+#[cfg(test)]
+use super::DamageKind;
 use super::{
-    Damage, Mob, MobEvent, MobRides, MobSyncedRef, MobWorld, Who,
+    Damage, Mob, MobEvent, MobRides, MobSyncedRef, MobWorld, Species, Who,
     goals::{
         Breed, Cx, Float, Goal, LOOK, LookAtPlayer, MOVE, Panic, RandomLookAround, Stroll, Tempt,
         goal_clone,
     },
 };
-#[cfg(test)]
-use super::{DamageKind, Species};
 use crate::store::base::{BaseFlags, EntityBase};
 use sunrise_core::{geometry::Vec3, random::RandomSource};
 use sunrise_game_data::tags::{DamageTypeTag, EntityTypeTag, TagGeneration};

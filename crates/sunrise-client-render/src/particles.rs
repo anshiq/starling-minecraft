@@ -2000,8 +2000,12 @@ impl ParticleEngine {
     }
     /// `SpriteSet.get(random)`.
     fn sprite_from_set(&mut self, ty: ParticleType) -> Sprite {
-        match self.sets.get(&ty) {
-            Some(&set) => {
+        self.sprite_from_set_index(self.set_of(ty))
+    }
+    /// `SpriteSet.get(random)` from an already resolved sprite set index.
+    fn sprite_from_set_index(&mut self, set: Option<u32>) -> Sprite {
+        match set {
+            Some(set) => {
                 let sprites = &self.set_sprites[set as usize];
                 Sprite::Index(
                     sprites[self
@@ -4129,8 +4133,9 @@ impl ParticleEngine {
                 if !p.removed && level.fluid(ParticleLevel::block_at(p.position)).0 != Fluid::Water
                 {
                     p.removed = true;
-                    if self.level_random.next_float() < pop_chance {
+                    if self.level_random.get_mut().next_float() < pop_chance {
                         self.add_with(
+                            Some(level),
                             &ParticleOptions::simple(ParticleType::BubblePop),
                             p.position,
                             [0.0; 3],
@@ -4143,6 +4148,7 @@ impl ParticleEngine {
                             1.0,
                             1.0,
                             false,
+                            None,
                         ));
                     }
                 }

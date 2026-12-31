@@ -402,6 +402,7 @@ impl ProjectileKind {
     pub fn default_thrown_item(&self) -> Option<&'static str> {
         match self {
             Self::Snowball => Some("minecraft:snowball"),
+            Self::IceBall => Some("minecraft:ice_ball"),
             Self::Egg => Some("minecraft:egg"),
             Self::EnderPearl => Some("minecraft:ender_pearl"),
             Self::ExperienceBottle => Some("minecraft:experience_bottle"),
@@ -448,6 +449,7 @@ impl ProjectileKind {
         let eye = match self {
             Self::Arrow { .. } | Self::SpectralArrow { .. } => 0.13,
             Self::Snowball
+            | Self::IceBall
             | Self::Egg
             | Self::EnderPearl
             | Self::LlamaSpit
@@ -514,6 +516,7 @@ impl ProjectileKind {
             Self::Arrow { .. } => types::ARROW,
             Self::SpectralArrow { .. } => types::SPECTRAL_ARROW,
             Self::Snowball => types::SNOWBALL,
+            Self::IceBall => types::ICE_BALL,
             Self::Egg => types::EGG,
             Self::EnderPearl => types::ENDER_PEARL,
             Self::SmallFireball => types::SMALL_FIREBALL,

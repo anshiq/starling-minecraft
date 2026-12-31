@@ -2020,7 +2020,7 @@ impl crate::game::ServerGame<'_> {
         }
     }
 
-    /// Server arm of [`Game::side_move_local_player`]: `Entity.move(mover, …)` with acting-guest landing handoff.
+    /// Server arm of [`Game::side_move_local_player`]: `Entity.move(mover, …)` for the acting player.
     pub(in crate::game) fn server_move_local_player(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
@@ -2028,8 +2028,6 @@ impl crate::game::ServerGame<'_> {
         movement: Vec3,
         auto_jump: bool,
     ) -> sunrise_game_data::Result<Option<Vec3>> {
-        use sunrise_sim::landing::PlayerLandingPause;
-
         let Some(player) = lp.common.pl.player.as_ref() else {
             return Ok(None);
         };
@@ -2073,36 +2071,10 @@ impl crate::game::ServerGame<'_> {
                 $body
             }};
         }
-        let pause = motion_phase!(
+        motion_phase!(
             world,
-            world.move_ordinary(
-                &mut MoveGate::new(),
-                mover,
-                movement,
-                auto_jump,
-                conn.is_some(),
-            )
+            world.move_ordinary(&mut MoveGate::new(), mover, movement, auto_jump)
         )?;
-        if let Some(pause) = pause {
-            let landing = match pause.landing {
-                PlayerLandingPause::Trample(trample) => {
-                    self.trample_farmland(lp, id as u32, true, trample);
-                    motion_phase!(world, world.finish_trample_fall(trample))?
-                }
-                PlayerLandingPause::Damage(landing) => Some(landing),
-            };
-            if let Some(landing) = landing {
-                if self.finish_guest_damage_before_resume(lp).is_err() {
-                    return Ok(None);
-                }
-                motion_phase!(world, {
-                    world.finish_guest_landing(landing)?;
-                    pause.movement.finish(&mut world)
-                })?;
-            } else {
-                motion_phase!(world, pause.movement.finish(&mut world))?;
-            }
-        }
         Ok(lp
             .common
             .pl

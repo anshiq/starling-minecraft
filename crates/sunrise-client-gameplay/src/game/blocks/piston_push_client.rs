@@ -83,7 +83,7 @@ impl crate::game::ClientGame<'_> {
                 .expect("a client level has synced tags"),
             block_registries: Some(&self.common.pack.block_registries),
         };
-        let _ = world.move_ordinary(&mut MoveGate::new(), mover, movement, auto_jump, false)?;
+        world.move_ordinary(&mut MoveGate::new(), mover, movement, auto_jump)?;
         Ok(lp
             .common
             .pl

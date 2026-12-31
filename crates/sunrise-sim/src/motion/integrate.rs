@@ -1077,18 +1077,17 @@ impl MotionWorld<'_, '_, '_> {
     /// and collision state (`Entity.setOnGroundWithMovement`). A piston's move
     /// uses its per-tick budget (`limitPistonMovement`).
     pub fn move_with_cause(&mut self, mover: MoverType, movement: Vec3) -> Result<()> {
-        self.move_ordinary(&mut MoveGate::new(), mover, movement, false, false)
-            .map(|_| ())
+        self.move_ordinary(&mut MoveGate::new(), mover, movement, false)
     }
-    /// An ordinary move; its acting server player can hand off a landing to Game.
+    /// An ordinary move. Since 26.4 `Entity.move` checks no fall damage, so no
+    /// landing interrupts it: the fall runs from `applyEffectsFromBlocks`.
     pub fn move_ordinary(
         &mut self,
         gate: &mut MoveGate,
         mover: MoverType,
         movement: Vec3,
         auto_jump: bool,
-        handoff: bool,
-    ) -> Result<Option<PlayerMovePause>> {
+    ) -> Result<()> {
         crate::move_gate::arm(
             gate,
             self.loop_context,
@@ -1098,33 +1097,14 @@ impl MotionWorld<'_, '_, '_> {
             movement,
         );
         if gate.skipped() {
-            return Ok(None);
+            return Ok(());
         }
         let auto_jump_from = auto_jump.then_some(self.player.position);
-        if handoff {
-            if let Some((landing, movement)) = entity_move::move_entity_until_landing(
-                self,
-                mover,
-                gate.delta(),
-                |world, dy, grounded, state, p| {
-                    world.check_guest_fall_damage(dy, grounded, state, p)
-                },
-            )? {
-                return Ok(Some(PlayerMovePause {
-                    landing,
-                    movement: PlayerMoveTail {
-                        movement,
-                        auto_jump_from,
-                    },
-                }));
-            }
-        } else {
-            entity_move::move_entity(self, mover, gate.delta())?;
-        }
+        entity_move::move_entity(self, mover, gate.delta())?;
         if let Some(before) = auto_jump_from {
             self.auto_jump_after_move(before)?;
         }
-        Ok(None)
+        Ok(())
     }
 
     pub(super) fn auto_jump_after_move(&mut self, before: Vec3) -> Result<()> {

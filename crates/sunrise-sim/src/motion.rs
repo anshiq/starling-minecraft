@@ -1127,27 +1127,6 @@ pub struct MotionWorld<'p, 'w, 'r> {
     pub block_registries: Option<&'w crate::command::args::Registries>,
 }
 
-/// A player landing interrupted `Entity.move`, before restitution or auto-jump.
-pub struct PlayerMovePause {
-    pub landing: crate::landing::PlayerLandingPause,
-    pub movement: PlayerMoveTail,
-}
-
-pub struct PlayerMoveTail {
-    movement: entity_move::MoveTail,
-    auto_jump_from: Option<Vec3>,
-}
-
-impl PlayerMoveTail {
-    pub fn finish(self, world: &mut MotionWorld<'_, '_, '_>) -> Result<()> {
-        self.movement.finish(world)?;
-        if let Some(before) = self.auto_jump_from {
-            world.auto_jump_after_move(before)?;
-        }
-        Ok(())
-    }
-}
-
 enum TickInput {
     Living([f32; 3]),
     PreparedLocal { direction: [f32; 2], jumping: bool },
@@ -1488,8 +1467,7 @@ impl MotionWorld<'_, '_, '_> {
     /// `self.loop_context.side()`.
     #[sunrise_mod_api_macros::replaceable]
     pub fn move_self(&mut self, gate: &mut MoveGate, movement: Vec3) -> Result<()> {
-        self.move_ordinary(gate, MoverType::SelfMovement, movement, true, false)
-            .map(|_| ())
+        self.move_ordinary(gate, MoverType::SelfMovement, movement, true)
     }
 }
 

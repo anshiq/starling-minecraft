@@ -1239,7 +1239,7 @@ impl Special {
         made.tidy();
         // ItemStackTemplate.validate (`ItemStack.validateStrict`): oversized
         // or broken (damage at max_damage) stacks become empty.
-        let info = ctx.facts(&made);
+        let info = ctx.item_info(&made);
         let max_damage = made.max_damage(info);
         let broken = max_damage > 0
             && made.effective_damage(info) >= max_damage
