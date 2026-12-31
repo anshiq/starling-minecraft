@@ -460,14 +460,15 @@ plain_slots_rw!(
     16 => data_baby_id,
     17 => data_special_type_id,
     18 => data_drowned_conversion_id,
+    19 => data_frostbite_conversion_id,
 );
 plain_slots_rw!(
     read_zombie_villager_plain,
     write_zombie_villager_plain,
     ZombieVillagerSlots,
-    19 => data_converting_id,
-    20 => data_villager_data,
-    21 => data_villager_data_finalized,
+    20 => data_converting_id,
+    21 => data_villager_data,
+    22 => data_villager_data_finalized,
 );
 plain_slots_rw!(
     read_allay_plain,
@@ -845,6 +846,7 @@ fn default_zombie() -> ZombieSlots {
         data_baby_id: false,
         data_special_type_id: 0,
         data_drowned_conversion_id: false,
+        data_frostbite_conversion_id: false,
     }
 }
 
