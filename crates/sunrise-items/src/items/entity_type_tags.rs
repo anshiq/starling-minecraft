@@ -272,7 +272,7 @@ mod tests {
         assert!(!first.has_flag("test:unknown", EntityTypeTags::RAIDERS));
         assert_eq!(
             FLAGS.iter().fold(0, |all, (_, bit)| all | bit).count_ones(),
-            22
+            25
         );
     }
 }
