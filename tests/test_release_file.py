@@ -65,7 +65,9 @@ class ReleaseFileTest(unittest.TestCase):
             release_file.main(["write", "--channel", "nightly", "--date", "2026-11-16", "--commit", head, str(out)])
             written = json.loads(out.read_text())
         self.assertEqual(written["commit"], head)
-        self.assertEqual(written["build"], f"nightly-2026-11-16-{head[:7]}")
+        # Builds name their game version, except on the line from before builds did.
+        line = "" if written["version_id"] == release_file.LEGACY_GAME_LINE else f"{written['version_id']}-"
+        self.assertEqual(written["build"], f"nightly-{line}2026-11-16-{head[:7]}")
         self.assertEqual(written["rust"], (ROOT / "tools/ci/rust-version").read_text().strip())
         self.assertRegex(written["version_id"], r"^\d+\.\d+")
         self.assertIsInstance(written["protocol"], int)

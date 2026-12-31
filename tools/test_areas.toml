@@ -45,7 +45,7 @@ harnesses = [
   "chorus_plant", "bonus_chest", "fill_layer", "rule_test", "state_provider", "value_provider", "block_blob",
   "block_pile", "block_column", "replace_blo*", "retrogen_*", "generation_tick", "world_spawn*", "blue_ice",
   "underwater_magma", "snow_freeze", "neighbor_spread", "server_world_gen", "worldgen*", "float_log",
-  "datapack_worldgen", "bulk_section",
+  "datapack_worldgen", "bulk_section", "below_heightmap", "crevasse", "large_speleothem",
 ]
 lan = ["spawned"]
 

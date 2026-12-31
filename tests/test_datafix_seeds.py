@@ -197,13 +197,13 @@ class DatafixSeedKeyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '1.19'):
             datafix_seeds.resolve_version_pins(versions=['1.19'], manifest=bad)
 
-    def test_expected_worlds_covers_all_41_generated_worlds(self):
+    def test_expected_worlds_covers_all_42_generated_worlds(self):
         expected = datafix_seeds.expected_worlds()
-        self.assertEqual(len(expected), 41)
-        self.assertEqual(len(set(expected)), 41)
+        self.assertEqual(len(expected), 42)
+        self.assertEqual(len(set(expected)), 42)
         self.assertIn(('worlds-pre-1.17', '1.12.2-flat'), expected)
         self.assertIn(('worlds-pre-1.17', '1.14.4-buffet'), expected)
-        self.assertIn(('worlds', '26.2'), expected)
+        self.assertIn(('worlds', '26.3'), expected)
 
 
 class DatafixSeedSnapshotTests(unittest.TestCase):

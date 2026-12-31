@@ -101,6 +101,8 @@ class StableModApiTests(unittest.TestCase):
         self.release_file = self.enterContext(mock.patch.object(nightly, "release_assets",
                                                                 side_effect=signed_release_file))
         self.stage = self.enterContext(mock.patch.object(nightly, "parent_stage", return_value=TOOL))
+        # The fixtures are tags on the 26.3 line, whatever game version this checkout builds.
+        self.enterContext(mock.patch.object(nightly.train, "version_id", return_value="26.3"))
         self.unpacked = []
         self.enterContext(mock.patch.object(nightly, "unpack",
                                             side_effect=lambda sha, into: self.unpacked.append((sha, into.name))))

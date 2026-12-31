@@ -178,7 +178,7 @@ class Session:
                 s["serverbound"] = s["clientbound"] = "play"
             elif s["serverbound"] == "play" and name == "configuration_acknowledged":
                 s["serverbound"] = s["clientbound"] = "configuration"
-        elif s["clientbound"] == "login" and name in ("login_compression", "setup_compression"):
+        elif s["clientbound"] == "login" and name == "setup_compression":
             self.requested_threshold = read_varint(payload, 0)[0]
 
 
@@ -364,8 +364,10 @@ class SealedDecoder:
             state, name = s.state[direction], s.name(direction, packet_id)
             payload = body[pos:]
             s.transition(direction, name, payload)
-            if direction == "clientbound" and state == "login" and name == "login_compression":
-                s.threshold = s.pending_threshold
+            # The acknowledgement switches compression on for the frames after it (see transition).
+            pending = getattr(s, "pending_threshold", None)
+            if pending is not None:
+                s.threshold, s.pending_threshold = pending, None
             self.writer.write(s.id, elapsed, direction, state, packet_id, name, payload)
         finally:
             self.writer.release(inflated_charge)
