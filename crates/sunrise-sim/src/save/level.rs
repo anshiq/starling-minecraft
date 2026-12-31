@@ -707,7 +707,7 @@ impl Level {
             .unwrap_or(Tag::Byte(0));
         let uuid = self.player_uuid.unwrap_or([0, 0, 0, 0]);
         let mut entries: Vec<(&str, Tag)> = vec![
-            ("DataVersion", Tag::Int(DATA_VERSION)),
+            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ("UUID", uuid_tag(uuid)),
             ("Rotation", floats(&self.rotation)),
             ("Motion", doubles(&self.motion)),
@@ -988,8 +988,8 @@ impl Level {
             Some(Tag::List(l)) => l.clone(),
             _ => Vec::new(),
         };
-        if history.last() != Some(&Tag::Int(DATA_VERSION)) {
-            history.push(Tag::Int(DATA_VERSION));
+        if history.last() != Some(&Tag::Int(WORLD_DATA_VERSION)) {
+            history.push(Tag::Int(WORLD_DATA_VERSION));
         }
         let mut brands: Vec<Tag> = match data.get("ServerBrands") {
             Some(Tag::List(l)) => l.clone(),
@@ -1022,12 +1022,12 @@ impl Level {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
         for (key, value) in [
-            ("DataVersion", Tag::Int(DATA_VERSION)),
+            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             (
                 "Version",
                 Tag::compound([
-                    ("Name", string(VERSION_NAME)),
-                    ("Id", Tag::Int(DATA_VERSION)),
+                    ("Name", string(sunrise_world::WORLD_VERSION_NAME)),
+                    ("Id", Tag::Int(WORLD_DATA_VERSION)),
                     ("Snapshot", Tag::Byte(0)),
                     ("Series", string("main")),
                 ]),

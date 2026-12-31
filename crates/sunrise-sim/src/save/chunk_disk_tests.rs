@@ -730,7 +730,7 @@ fn an_unencodable_record_without_a_listener_does_not_skip_other_regions() {
         };
         let valid = |marker| {
             Tag::compound([
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                 ("marker", Tag::Int(marker)),
             ])
         };

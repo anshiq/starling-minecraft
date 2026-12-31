@@ -2343,7 +2343,7 @@ fn prepared_resources_26_3() -> PathBuf {
     std::env::var_os("SUNRISE_TEST_RESOURCES")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.3")
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4")
         })
 }
 

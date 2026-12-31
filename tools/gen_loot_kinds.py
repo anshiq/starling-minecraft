@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CLIENT = ROOT / ".local/minecraft/26.3/sources/client/net/minecraft"
+DEFAULT_CLIENT = ROOT / ".local/minecraft/26.4/sources/client/net/minecraft"
 OUT_DIR = ROOT / "crates/sunrise-world/src/loot"
 
 LOOT = "world/level/storage/loot"

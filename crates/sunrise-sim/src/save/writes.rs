@@ -2118,7 +2118,7 @@ mod tests {
         let saved = NamedTag {
             name: "".into(),
             tag: Tag::compound([
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                 ("Status", string("minecraft:full")),
                 ("xPos", Tag::Int(key.0)),
                 ("zPos", Tag::Int(key.1)),

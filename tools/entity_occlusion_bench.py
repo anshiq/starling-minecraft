@@ -129,7 +129,7 @@ def args_for():
     return Namespace(
         build=str(ROOT / 'target/release'),
         game='sunrise',
-        resources=str(ROOT / '.local/sunrise-client/26.3'),
+        resources=str(ROOT / '.local/sunrise-client/26.4'),
         width=1280,
         height=720,
         offscreen=True,

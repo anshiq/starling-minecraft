@@ -1012,7 +1012,7 @@ pub struct Hub {
     track_present: crate::fast_hash::FxHashSet<u32>, // LOOKUP
     /// Reused id scratch for retiring rows absent from the level.
     track_gone: Vec<u32>,
-    /// Guarded player bodies whose dirty attributes are eligible to sync on the tracker pass (#5560).
+    /// Guarded player bodies whose dirty attributes are eligible to sync on the tracker pass.
     player_attributes_ready: crate::fast_hash::FxHashSet<super::player_record::PlayerBody>, // LOOKUP
     /// Server mods' commands, a root in the commands report's format, sent
     /// after vanilla's; the key the game last set them for.
@@ -4094,12 +4094,7 @@ impl Hub {
 
     /// ServerPlayer.doTick: health, food, experience and the inventory menu.
     fn sync_player_state(&mut self, i: usize, players: &mut impl PlayerProgress) {
-        let first_tick = self.guests[i].sent_health.is_none();
         let player_key = self.guests[i].player;
-        let after_first_batch = {
-            let g = &self.guests[i];
-            g.unacknowledged > 0 || g.max_unacknowledged > 1
-        };
         let (_, body, progress, _) = players.all(player_key).expect(NO_RECORD);
         let current_body =
             body.body
@@ -4109,10 +4104,10 @@ impl Hub {
                     guard,
                 });
         let progress = progress.as_ref();
-        // The first tick's attribute instances wait for the first chunk batch (#5560).
+        // ServerEntity.sendDirtyEntityData: 26.4's ChunkMap.sendEntityChanges runs after the
+        // entity pass, so the attribute instances the player's first tick created go out in the
+        // same pass as its health, from the first tick on.
         if let Some(player_body) = current_body
-            && !first_tick
-            && after_first_batch
             && body.body.motion().is_some()
         {
             self.player_attributes_ready.insert(player_body);

@@ -615,6 +615,7 @@ fn a_predicted_collider_shove_passes_the_server_move_check() {
                                 id: source,
                                 path: play::PositionPath::Linear([4.75, PIG_Y, 4.5]),
                                 yaw: 0.0,
+                                head_yaw: 0.0,
                                 pitch: 0.0,
                                 on_ground: false,
                             }),

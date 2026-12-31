@@ -238,7 +238,7 @@ impl SaveDir {
             &path,
             Tag::compound([
                 ("data", Tag::Compound(data)),
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ]),
         )
     }
@@ -351,7 +351,7 @@ impl SaveDir {
         self.write_level_dat(
             &path,
             Tag::compound([
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                 ("version", Tag::Int(VERSION)),
                 ("dragon_death_canceled", Tag::List(list)),
             ]),
@@ -556,7 +556,7 @@ impl SaveDir {
             put(&mut data, "tickets", Tag::List(tickets));
             Ok(Some(Tag::compound([
                 ("data", data),
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ])))
         })
     }
@@ -619,7 +619,7 @@ impl SaveDir {
             &path,
             Tag::compound([
                 ("data", Tag::compound([("tickets", Tag::List(list))])),
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ]),
         )
     }
@@ -787,6 +787,82 @@ impl SaveDir {
                 .as_ref()
         })
     }
+    /// Complete datafix 5116 without regenerating player-edited terrain. Read only
+    /// the neighbours' palettes, never recursively load or generate a chunk.
+    pub(super) fn bake_upgraded_biomes(&self, tag: &Tag, chunk: &mut Chunk, biomes: &Biomes) {
+        if super::biome_upgrade(tag).is_none() {
+            return;
+        }
+        let seed = self
+            .datafix_context
+            .get_or_init(|| DatafixContext::of(&self.root))
+            .as_ref()
+            .map_or_else(|| sunrise_core::biome::obfuscate_seed(0), |c| c.biome_seed);
+        let pos = ChunkPos::new(chunk.x, chunk.z);
+        let layout = chunk.layout();
+        let mut neighbours = FxHashMap::default(); // LOOKUP
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                if dx == 0 && dz == 0 {
+                    continue;
+                }
+                let (Some(nx), Some(nz)) = (pos.x.checked_add(dx), pos.z.checked_add(dz)) else {
+                    continue;
+                };
+                let key = (nx, nz);
+                let Some(root) = self.far_record(key.0, key.1) else {
+                    continue;
+                };
+                let Some(Tag::List(sections)) = root.tag.get("sections") else {
+                    continue;
+                };
+                let per_block = number(root.tag.get("DataVersion")).is_some_and(|v| v >= 5116);
+                for section in sections {
+                    if let Some(y) = number(section.get("Y"))
+                        && let Some(palette) = super::section_biomes(section, biomes, per_block)
+                    {
+                        neighbours.insert((key, y as i32), palette);
+                    }
+                }
+            }
+        }
+        let Ok(baked) = sunrise_world::worldgen::biome_chunk::bake_block_biomes(
+            pos,
+            layout.min_y(),
+            layout.height(),
+            seed,
+            |[x, y, z]| {
+                let y = y.clamp(layout.min_y() >> 2, (layout.max_y() - 1) >> 2);
+                if let Some(palette) = neighbours.get(&((x >> 2, z >> 2), y >> 2)) {
+                    let index = if palette.strategy().entries() == 64 {
+                        (y & 3) << 4 | (z & 3) << 2 | (x & 3)
+                    } else {
+                        (y & 3) << 10 | (z & 3) << 6 | (x & 3) << 2 | 0x222
+                    };
+                    return palette.get(index as usize);
+                }
+                // At the edge of saved terrain extend the last available cell.
+                let x = x.wrapping_sub(pos.x.wrapping_mul(4)).clamp(0, 3);
+                let z = z.wrapping_sub(pos.z.wrapping_mul(4)).clamp(0, 3);
+                u32::from(chunk.biome(x * 4 + 2, y * 4 + 2, z * 4 + 2))
+            },
+        ) else {
+            return;
+        };
+        for (index, section) in chunk.sections.iter_mut().enumerate() {
+            if let Some(id) = baked.uniform_section(index) {
+                Arc::make_mut(section).biomes =
+                    PalettedContainer::new(crate::chunk::BLOCK_BIOME_STRATEGY, *id);
+            } else if let Some(baked_section) = baked.section(index) {
+                let mut values = [0u32; 4096];
+                for (value, id) in values.iter_mut().zip(baked_section) {
+                    *value = *id;
+                }
+                Arc::make_mut(section).biomes =
+                    PalettedContainer::from_values(crate::chunk::BLOCK_BIOME_STRATEGY, &values);
+            }
+        }
+    }
     /// `ChunkMap.handleChunkLoadFailure`: once this chunk's read failure has been reported,
     /// let generation replace it, as `ChunkMap.createEmptyChunk` does.
     pub fn load(&self, x: i32, z: i32, registry: &BlockRegistry, biomes: &Biomes) -> Option<Chunk> {
@@ -817,6 +893,7 @@ impl SaveDir {
         else {
             return Ok(None);
         };
+        self.bake_upgraded_biomes(&root.tag, &mut chunk, biomes);
         load_light(&root.tag, &mut chunk, self.shape.sky_light);
         chunk.entities = sunrise_world::chunk::legacy_entities(&root.tag);
         Ok(Some(chunk))
@@ -841,6 +918,7 @@ impl SaveDir {
         else {
             return Ok(None);
         };
+        self.bake_upgraded_biomes(&root.tag, &mut chunk, biomes);
         load_light(&root.tag, &mut chunk, self.shape.sky_light);
         Ok(Some(chunk))
     }
@@ -896,7 +974,9 @@ impl SaveDir {
     ) -> Option<SavedProto> {
         let root = self.read_record("region", x, z)?;
         let tables = self.tables.get().map(|t| &**t);
-        decode_proto(&root, registry, biomes, tables, self.shape.column())
+        let mut proto = decode_proto(&root, registry, biomes, tables, self.shape.column())?;
+        self.bake_upgraded_biomes(&root.tag, &mut proto.column, biomes);
+        Some(proto)
     }
     /// Queue proto chunks for the writer thread; loads see them meanwhile.
     pub fn save_protos(
@@ -1187,7 +1267,7 @@ impl SaveDir {
                     Record::Tag(Arc::new(NamedTag {
                         name: "".into(),
                         tag: Tag::compound([
-                            ("DataVersion", Tag::Int(DATA_VERSION)),
+                            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                             ("Position", Tag::IntArray(vec![x, z])),
                             ("Entities", Tag::List(entities)),
                         ]),
@@ -1288,7 +1368,7 @@ mod tests {
                         "data",
                         Tag::compound([("tickets", Tag::List(vec![start_ticket, forced_ticket]))]),
                     ),
-                    ("DataVersion", Tag::Int(DATA_VERSION)),
+                    ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                 ]),
             )
             .unwrap();
@@ -1355,5 +1435,39 @@ mod tests {
             t.get("type") == Some(&Tag::String("minecraft:forced".into()))
                 && t.get("chunk_pos") == Some(&Tag::IntArray(vec![7, 8]))
         }));
+    }
+
+    #[test]
+    fn bake_upgraded_biomes_handles_extreme_chunk_coords_without_overflow() {
+        let dir = tempfile::tempdir().unwrap();
+        let biomes_dir = dir.path().join("data/minecraft/worldgen/biome");
+        fs::create_dir_all(&biomes_dir).unwrap();
+        fs::write(
+            biomes_dir.join("plains.json"),
+            r#"{"temperature": 0.8, "downfall": 0.4, "effects": {"water_color": 4159204}}"#,
+        )
+        .unwrap();
+        let save = SaveDir::new(dir.path().to_path_buf(), LevelShape::OVERWORLD, None);
+        let biomes = Biomes::load_for_server(
+            &sunrise_assets::resource_source::ResourceRoot::directory(dir.path().to_path_buf()),
+        )
+        .unwrap();
+        let tag = Tag::compound([
+            ("status", Tag::String("minecraft:noise_biomes".into())),
+            (
+                "retrogen",
+                Tag::compound([
+                    (
+                        "statuses_to_rerun",
+                        Tag::List(vec![Tag::String("minecraft:biomes".into())]),
+                    ),
+                    ("target_status", Tag::String("minecraft:full".into())),
+                ]),
+            ),
+        ]);
+        for (cx, cz) in [(i32::MAX, i32::MIN), (i32::MIN, i32::MAX)] {
+            let mut chunk = Chunk::with_layout(cx, cz, crate::chunk::ColumnLayout::default());
+            save.bake_upgraded_biomes(&tag, &mut chunk, &biomes);
+        }
     }
 }

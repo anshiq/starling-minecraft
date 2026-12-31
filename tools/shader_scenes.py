@@ -1523,7 +1523,7 @@ def parser():
         if name == "compare":
             continue
         s.add_argument("--replace", action="store_true", help="run again over this tool's earlier output")
-        s.add_argument("--resources", default=None, help="prepared resources (default: .local/sunrise-client/26.3)")
+        s.add_argument("--resources", default=None, help="prepared resources (default: .local/sunrise-client/26.4)")
         s.add_argument("--display", choices=("headless", "current"), default="headless",
                        help="headless: each game in a gamescope headless display of its own, of the scene's size "
                             "(default); current: the desktop's display")

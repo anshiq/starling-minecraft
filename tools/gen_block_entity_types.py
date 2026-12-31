@@ -19,8 +19,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCES = ROOT / ".local/minecraft/26.3/sources/server/net/minecraft/world/level/block"
-BEHAVIOURS = ROOT / ".local/sunrise-client/26.3/block-behaviours.json"
+SOURCES = ROOT / ".local/minecraft/26.4/sources/server/net/minecraft/world/level/block"
+BEHAVIOURS = ROOT / ".local/sunrise-client/26.4/block-behaviours.json"
 OUT = ROOT / "crates/sunrise-world/src/block_entity_types.rs"
 
 TUPLE_WIDTH = 62  # rustfmt's width for a tuple on one line

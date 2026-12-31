@@ -218,7 +218,7 @@ fn vanilla_root() -> PathBuf {
     let root = std::env::var_os("SUNRISE_TEST_RESOURCES")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.3")
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4")
         });
     assert!(
         root.join("assets/minecraft/shaders/core/text.vsh")
@@ -316,13 +316,13 @@ fn glsl_spirv_dump_matches_vanilla() {
     names.sort();
     for fragment in names.iter().filter_map(|n| n.strip_suffix(".fsh")) {
         // A fragment shader of its own vertex shader, else of the one vanilla's pipelines give
-        // it (the full-screen quad's, or the sprite animation's).
+        // it (the full-screen triangle's, or the sprite animation's).
         let vertex = if names.contains(&format!("{fragment}.vsh")) {
             fragment.to_owned()
         } else if fragment.starts_with("animate_sprite") {
             "animate_sprite".to_owned()
         } else {
-            "screenquad".to_owned()
+            "screentriangle".to_owned()
         };
         let text = |name: &str, ext: &str| {
             std::fs::read_to_string(core.join(format!("{name}.{ext}"))).unwrap()
@@ -373,7 +373,7 @@ fn glsl_spirv_dump_matches_vanilla() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     post_names.sort();
-    let mut vertices = vec!["minecraft:core/screenquad".to_owned()];
+    let mut vertices = vec!["minecraft:core/screentriangle".to_owned()];
     vertices.extend(
         (post_names.iter().filter_map(|n| n.strip_suffix(".vsh")))
             .map(|n| format!("minecraft:post/{n}")),

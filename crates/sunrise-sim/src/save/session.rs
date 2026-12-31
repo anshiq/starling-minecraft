@@ -89,10 +89,10 @@ pub fn upgrade_older_world_with(
     let Some(root) = read_level_dat(world) else {
         return Ok(());
     };
-    let version = root.get("Data").map_or(i64::from(DATA_VERSION), |d| {
+    let version = root.get("Data").map_or(i64::from(WORLD_DATA_VERSION), |d| {
         number(d.get("DataVersion")).unwrap_or(-1) // saves of 1.8 and before have none
     });
-    if version >= i64::from(DATA_VERSION) {
+    if version >= i64::from(WORLD_DATA_VERSION) {
         return Ok(());
     }
     if version < i64::from(sunrise_world::datafix::OLDEST_SUPPORTED) {
@@ -149,9 +149,9 @@ pub fn downgraded_from(world: &Path) -> Option<String> {
     let root = read_dat(&world.join("level.dat"))?;
     let version = root.get("Data")?.get("Version");
     let id = version.map_or(0, |v| {
-        number(v.get("Id")).unwrap_or_else(|| i64::from(DATA_VERSION))
+        number(v.get("Id")).unwrap_or_else(|| i64::from(WORLD_DATA_VERSION))
     });
-    if id <= i64::from(DATA_VERSION) {
+    if id <= i64::from(WORLD_DATA_VERSION) {
         return None;
     }
     Some(saved_version_name(version))

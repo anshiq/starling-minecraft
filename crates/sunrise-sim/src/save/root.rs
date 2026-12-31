@@ -407,7 +407,7 @@ impl RootHandle {
     pub fn write_saved_data(&self, rel: &RelPath, data: Tag) -> Result<(), RootWriteError> {
         let wrapped = Tag::compound([
             ("data", data),
-            ("DataVersion", Tag::Int(super::DATA_VERSION)),
+            ("DataVersion", Tag::Int(super::WORLD_DATA_VERSION)),
         ]);
         self.write_dat(rel, wrapped)
     }

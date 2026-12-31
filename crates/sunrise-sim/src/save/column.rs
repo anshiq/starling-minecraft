@@ -50,7 +50,7 @@ pub(super) fn poi_root(sections: Compound) -> NamedTag {
     NamedTag {
         name: "".into(),
         tag: Tag::compound([
-            ("DataVersion", Tag::Int(DATA_VERSION)),
+            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ("Sections", Tag::Compound(sections)),
         ]),
     }
@@ -568,7 +568,7 @@ pub(super) fn encode_full(
         .map(|e| Tag::Compound(e.root.clone()))
         .unwrap_or_else(|| Tag::Compound(Compound::new()));
     for (key, value) in [
-        ("DataVersion", Tag::Int(DATA_VERSION)),
+        ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
         ("xPos", Tag::Int(chunk.x)),
         ("zPos", Tag::Int(chunk.z)),
         ("yPos", Tag::Int(shape.min_section())),
@@ -694,7 +694,7 @@ const GENERATED_KEYS: [&str; 17] = [
 // Fix 5116 rewinds even completed chunks to noise_biomes. When the
 // only pending work is baking biomes, retain the target's blocks and
 // decoration. Other retrogen must still go through generation.
-fn biome_upgrade(tag: &Tag) -> Option<&Tag> {
+pub(super) fn biome_upgrade(tag: &Tag) -> Option<&Tag> {
     let retro = tag.get("retrogen")?;
     let Tag::List(stages) = retro.get("statuses_to_rerun")? else {
         return None;
@@ -709,7 +709,7 @@ fn biome_upgrade(tag: &Tag) -> Option<&Tag> {
 }
 /// The chunk's status: 26.4's `status`, the target of a biome-only upgrade,
 /// or a save's older `Status`.
-fn chunk_status(tag: &Tag) -> Option<String> {
+pub(super) fn chunk_status(tag: &Tag) -> Option<String> {
     text(
         biome_upgrade(tag)
             .or_else(|| tag.get("status"))
@@ -718,7 +718,11 @@ fn chunk_status(tag: &Tag) -> Option<String> {
 }
 /// A section's biomes: 26.4's per-block `biomes` (DataVersion 5116 and later),
 /// an older save's quart cells, or a proto chunk's `noise_biomes`.
-fn section_biomes(section: &Tag, biomes: &Biomes, per_block: bool) -> Option<PalettedContainer> {
+pub(super) fn section_biomes(
+    section: &Tag,
+    biomes: &Biomes,
+    per_block: bool,
+) -> Option<PalettedContainer> {
     if let Some(b) = section.get("biomes") {
         biome_palette(b, biomes, per_block)
     } else {

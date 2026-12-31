@@ -3051,7 +3051,7 @@ impl crate::game::ServerGame<'_> {
         }
         if world_items!(self)
             .entity_type_tags
-            .contains("minecraft:freeze_immune_entity_types", &m.kind.id)
+            .contains("minecraft:immune_to_freezing", &m.kind.id)
         {
             return false;
         }

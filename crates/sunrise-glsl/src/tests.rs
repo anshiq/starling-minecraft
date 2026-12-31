@@ -662,6 +662,18 @@ fn legacy_uniforms_next_to_modern_blocks_are_ignored() {
     translate_core(vsh, fsh, &[], &include, &GLUE).unwrap();
 }
 
+/// 26.4's OIT includes declare a subpass input behind a pass's define: a pipeline without it
+/// translates, as vanilla's preprocessor drops the branch.
+#[test]
+fn a_subpass_input_behind_an_inactive_define_is_dropped() {
+    let vsh = "#version 330\nout vec4 vertexColor;\n\
+        void main() { vertexColor = vec4(1.0); gl_Position = vec4(0.0); }\n";
+    let fsh = "#version 330\n#ifdef OIT_RESOLVE\n\
+        layout(input_attachment_index = 0) uniform subpassInput DepthInput;\n#endif\n\
+        in vec4 vertexColor;\nout vec4 fragColor;\nvoid main() { fragColor = vertexColor; }\n";
+    translate_core(vsh, fsh, &[], &include, &GLUE).unwrap();
+}
+
 /// A block declared on one line, as packs write a one-float uniform, is bound like one
 /// over several lines; the blocks and samplers the caller provides are accepted, in binding
 /// order, and one it doesn't provide is not.

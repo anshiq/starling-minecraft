@@ -125,6 +125,7 @@ pub(crate) mod tests {
                     id: 92,
                     path: play::PositionPath::Linear([18.5, 65.5, 3.0]),
                     yaw: 0.0,
+                    head_yaw: 0.0,
                     pitch: 0.0,
                     on_ground: false,
                 }))
@@ -293,6 +294,7 @@ pub(crate) mod tests {
                     id,
                     path: play::PositionPath::Linear(to),
                     yaw: 0.0,
+                    head_yaw: 0.0,
                     pitch: 0.0,
                     on_ground: false,
                 }),

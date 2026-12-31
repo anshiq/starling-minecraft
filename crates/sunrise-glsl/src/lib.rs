@@ -2199,6 +2199,12 @@ fn rewrite(
                     }
                     let qualifiers = decl.qualifiers.join(" ");
                     match decl.storage {
+                        // 26.4's OIT includes declare subpass inputs under pass-specific
+                        // guards: kept as written, the preprocessor drops the inactive branches.
+                        "uniform" if decl.ty == "subpassInput" => {
+                            out.push_spanned(line, origin, &source.lines, from..from + line.len());
+                            out.push("\n", origin);
+                        }
                         "uniform" => {
                             // A loose declaration of a name a block declares (an older version
                             // kept in an `#else` branch): the preprocessor picks the branch

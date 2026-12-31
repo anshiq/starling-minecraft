@@ -69,7 +69,7 @@ const FLAGS: [(EntityTypeTag, u32); 22] = [
         EntityTypeTags::AXOLOTL_HUNT_TARGETS,
     ),
     (
-        EntityTypeTag::FreezeImmuneEntityTypes,
+        EntityTypeTag::ImmuneToFreezing,
         EntityTypeTags::FREEZE_IMMUNE,
     ),
     (

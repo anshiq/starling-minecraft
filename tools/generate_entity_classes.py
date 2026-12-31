@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CLIENT = ROOT / ".local/minecraft/26.3/sources/client/net/minecraft"
-DEFAULT_SERVER = ROOT / ".local/minecraft/26.3/sources/server/net/minecraft"
+DEFAULT_CLIENT = ROOT / ".local/minecraft/26.4/sources/client/net/minecraft"
+DEFAULT_SERVER = ROOT / ".local/minecraft/26.4/sources/server/net/minecraft"
 DEFAULT_OUT = ROOT / "crates/sunrise-sim/src/store/classes_generated.rs"
 VANILLA_TYPES_RS = ROOT / "crates/sunrise-mod-vocab/src/entity/vanilla_types.rs"
 

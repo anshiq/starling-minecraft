@@ -169,8 +169,8 @@ impl<G: ChunkGenerator> sunrise_level::chunk_streamer::LodSampler for SavedLodSa
     }
 }
 
-/// Unpack a section's paletted container into `out` (4096 blocks or 64 biome
-/// cells): each entry's palette index as stored, unchecked. Returns the
+/// Unpack a section's paletted container into `out` (4096 blocks or block
+/// biomes, or 64 biome cells): each entry's palette index as stored, unchecked. Returns the
 /// palette's length, `None` for a container vanilla does not write. Once a
 /// section: far terrain looked both up by name for each block (#6386).
 pub(super) fn lod_palette_indices(
@@ -329,12 +329,23 @@ pub(super) fn decode_lod_surfaces(
             if !palette.iter().flatten().any(|&(_, _, kept)| kept) {
                 continue;
             }
-            // Each 4x4x4 cell's biome; 0 where the section's biomes do not say.
-            let mut cell_biomes = [0u16; 64];
-            if let Some(container) = section.get("biomes")
+            // Each block's biome (26.4's per-block `biomes`), else each 4x4x4 cell's
+            // (an older save's, or a proto's `noise_biomes`); 0 where the section's
+            // biomes do not say.
+            let mut values = [0u16; 4096];
+            let mut per_block = false;
+            if let Some(container) = section
+                .get("biomes")
+                .or_else(|| section.get("noise_biomes"))
                 && let Some(Tag::List(names)) = container.get("palette")
-                && lod_palette_indices(container, &mut cell_biomes, 1).is_some()
             {
+                per_block = lod_palette_indices(container, &mut values, 1).is_some();
+                let cell_biomes = if per_block {
+                    &mut values[..]
+                } else {
+                    lod_palette_indices(container, &mut values[..64], 1)?;
+                    &mut values[..64]
+                };
                 let ids: Vec<u16> = names
                     .iter()
                     .map(|entry| match entry {
@@ -342,7 +353,7 @@ pub(super) fn decode_lod_surfaces(
                         _ => 0,
                     })
                     .collect();
-                for biome in &mut cell_biomes {
+                for biome in cell_biomes {
                     *biome = ids.get(usize::from(*biome)).copied().unwrap_or(0);
                 }
             }
@@ -356,7 +367,11 @@ pub(super) fn decode_lod_surfaces(
                         else {
                             continue;
                         };
-                        let biome = cell_biomes[(y / 4) * 16 + (z / 4) * 4 + x / 4];
+                        let biome = values[if per_block {
+                            y * 256 + cell
+                        } else {
+                            (y / 4) * 16 + (z / 4) * 4 + x / 4
+                        }];
                         let height = section_y * 16 + y as i32 + 1;
                         if column.surface.is_none() {
                             if fluid {

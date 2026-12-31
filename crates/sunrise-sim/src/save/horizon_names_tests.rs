@@ -17,7 +17,7 @@ fn a_horizon_chunk_and_its_block_entities_keep_their_attachments() {
     let mut record = NamedTag {
         name: JavaString::default(),
         tag: Tag::compound([
-            ("DataVersion", Tag::Int(DATA_VERSION)),
+            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ("horizon:attachments", saved(1)),
             (
                 "block_entities",
@@ -79,7 +79,7 @@ fn horizon_entities_and_their_passengers_keep_their_attachments() {
     let mut record = NamedTag {
         name: JavaString::default(),
         tag: Tag::compound([
-            ("DataVersion", Tag::Int(DATA_VERSION)),
+            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ("Entities", Tag::List(vec![horse])),
         ]),
     };
@@ -136,7 +136,10 @@ fn a_horizon_dimension_keeps_its_attachments_and_saves_them_under_sunrise() {
     fs::create_dir_all(horizon.parent().unwrap()).unwrap();
     write_dat(
         &horizon,
-        Tag::compound([("data", saved(9)), ("DataVersion", Tag::Int(DATA_VERSION))]),
+        Tag::compound([
+            ("data", saved(9)),
+            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
+        ]),
     )
     .unwrap();
     let mut attachments = save.load_attachments();

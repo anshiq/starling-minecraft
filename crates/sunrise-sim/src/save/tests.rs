@@ -1651,12 +1651,12 @@ fn older_worlds_are_upgraded_on_opening() {
     for &old in olds {
         super::write_dat(&dir.join("level.dat"), level(old)).unwrap();
         super::upgrade_older_world(&dir).unwrap();
-        assert_eq!(version(&dir), Some(i64::from(super::DATA_VERSION)));
+        assert_eq!(version(&dir), Some(i64::from(super::WORLD_DATA_VERSION)));
     }
     // 1.21.1: upgraded to the current version.
     super::write_dat(&dir.join("level.dat"), level(3955)).unwrap();
     super::upgrade_older_world(&dir).unwrap();
-    assert_eq!(version(&dir), Some(i64::from(super::DATA_VERSION)));
+    assert_eq!(version(&dir), Some(i64::from(super::WORLD_DATA_VERSION)));
     super::upgrade_older_world(&dir).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -2161,7 +2161,7 @@ fn a_beacons_levels_are_never_loaded() {
 fn a_blank_book_put_on_a_lectern_saves_page_0_until_it_reloads() {
     let (_, biomes) = loot_tests::fixture();
     let registry = BlockRegistry::from_nbt(&Tag::compound([
-        ("DataVersion", Tag::Int(DATA_VERSION)),
+        ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
         (
             "states",
             Tag::List(vec![
@@ -4545,7 +4545,7 @@ fn explicit_empty_and_malformed_feature_flags_have_distinct_save_outcomes() {
             Tag::compound([(
                 "Data",
                 Tag::compound([
-                    ("DataVersion", Tag::Int(DATA_VERSION)),
+                    ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                     ("enabled_features", input),
                 ]),
             )]),
@@ -5695,7 +5695,7 @@ fn sunrise_generated_structures_migrate_without_overwriting_collisions() {
         Tag::compound([(
             "Data",
             Tag::compound([
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                 ("ServerBrands", Tag::List(vec![string(brand)])),
             ]),
         )])

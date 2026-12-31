@@ -591,7 +591,7 @@ mod tests {
     #[test]
     fn tooltip_wire_values_keep_hidden_types_in_first_seen_order() {
         use crate::item::component as k;
-        let mut r = Reader::new(&[0, 3, 3, 20, 3]);
+        let mut r = Reader::new(&[1, 0, 3, 3, 20, 3]);
         let component = Component::read(k::TOOLTIP_DISPLAY, &mut r).unwrap();
         let hidden = Tag::List(vec![
             Tag::String("minecraft:damage".into()),

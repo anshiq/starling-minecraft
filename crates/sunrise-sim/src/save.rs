@@ -1,4 +1,4 @@
-//! World persistence in the vanilla 26.3 layout, readable by both Sunrise and
+//! World persistence in the vanilla 26.4 layout, readable by both Sunrise and
 //! the vanilla game:
 //! - `level.dat` (`Data`: name, game type, time, spawn, difficulty, version)
 //!   plus the saved-data files `data/minecraft/{weather,world_clocks,
@@ -77,7 +77,7 @@ use {
         nbt::{Compound, JavaString, Limits, NamedTag, Tag},
     },
     sunrise_world::{
-        DATA_VERSION, WORLD_DATA_VERSION,
+        WORLD_DATA_VERSION,
         chunk::{BlockState, block_entity_pos},
         chunk_status::ChunkStatus,
         compression::Compression,
@@ -414,7 +414,7 @@ fn fluid_id(name: &str) -> Option<u32> {
     use sunrise_world::fluid::FluidKind;
     FluidKind::from_name(name)
         .filter(|kind| *kind != FluidKind::Empty)
-        .map(FluidKind::tick_id)
+        .map(FluidKind::tick_type_id)
 }
 
 pub use sunrise_items::item_nbt::{
@@ -557,6 +557,9 @@ fn share_out<R: Send>(
 /// The `__context` the chunk fixes read: the dimension and its generator type
 /// (`ChunkMap.getChunkDataFixContextTag`).
 struct DatafixContext {
+    /// The world seed as `BiomeManager.obfuscateSeed` gives it: what fix 5116's
+    /// biome bake (`SaveDir::bake_upgraded_biomes`) zooms with.
+    biome_seed: i64,
     dimension: String,
     generator: Option<String>,
 }
@@ -581,7 +584,11 @@ impl DatafixContext {
             .ok()
             .and_then(|g| g.into_iter().find(|(d, _)| *d == dimension))
             .map(|(_, g)| g);
+        let seed = world_gen_settings(world)
+            .and_then(|s| number(s.get("seed")))
+            .unwrap_or_default();
         Some(Self {
+            biome_seed: sunrise_core::biome::obfuscate_seed(seed),
             dimension,
             generator,
         })
@@ -601,7 +608,7 @@ fn upgrade_record<'a>(
     use sunrise_world::datafix::{self, schema::Ty};
     horizon_names::adopt_in_record(folder, &mut record.tag);
     let default = if folder == Folder::Poi { 1945 } else { -1 };
-    if number(record.tag.get("DataVersion")).unwrap_or(default) >= i64::from(DATA_VERSION) {
+    if number(record.tag.get("DataVersion")).unwrap_or(default) >= i64::from(WORLD_DATA_VERSION) {
         return Ok(());
     }
     let context = match folder {
