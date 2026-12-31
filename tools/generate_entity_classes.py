@@ -676,7 +676,11 @@ def parse_interp_overrides(all_cls):
         if body == "return InterpolationHandler.NO_OP;":
             overrides[fq] = "InterpRule::NoOp"
         elif body == "return SteppedInterpolationHandler.create(this);":
-            overrides[fq] = "InterpRule::Stepped"
+            overrides[fq] = "InterpRule::Stepped { steps: None }"
+        elif re.fullmatch(r"return SteppedInterpolationHandler\.create\(this, (\d+)\);", body):
+            # 26.4: an explicit step count; the update interval stays the entity type's.
+            steps = int(re.fullmatch(r"return SteppedInterpolationHandler\.create\(this, (\d+)\);", body).group(1))
+            overrides[fq] = f"InterpRule::Stepped {{ steps: Some({steps}) }}"
         elif body == "return LinearInterpolationHandler.create(this);":
             overrides[fq] = "InterpRule::Linear { steps: 3 }"
         elif re.fullmatch(r"return LinearInterpolationHandler\.create\(this, (\d+)\);", body):
@@ -1564,7 +1568,9 @@ def emit_rust(
     lines.append("#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]")
     lines.append("pub enum InterpRule {")
     lines.append("    NoOp,")
-    lines.append("    Stepped,")
+    lines.append("    /// `SteppedInterpolationHandler.create`: `steps` set by the two-argument form, else the")
+    lines.append("    /// entity type's update interval.")
+    lines.append("    Stepped { steps: Option<u8> },")
     lines.append("    Linear { steps: u8 },")
     lines.append("    MinecartLinearOrExperimental,")
     lines.append("}")
