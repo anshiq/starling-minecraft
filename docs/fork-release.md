@@ -9,7 +9,7 @@ builds, and this fork has none.
 2. Run the `android` workflow on the branch with `release_key` on. It signs with the repository secrets
    `STARLING_KEYSTORE_BASE64`, `STARLING_KEY_ALIAS`, `STARLING_STORE_PASSWORD` and `STARLING_KEY_PASSWORD`.
 3. Try the APK on a phone.
-4. Publish the four APKs under the tag `v<TL_VERSION_NAME>` on the commit they were built from. The app offers the
+4. Publish the arm64-v8a APK (the only one this fork builds) under the tag `v<TL_VERSION_NAME>` on the commit they were built from. The app offers the
    repository's latest release as an update; GitHub never counts a pre-release as the latest.
 
 Every release must be signed with the same key, or it cannot install over the one before.
