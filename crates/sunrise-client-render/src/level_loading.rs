@@ -781,7 +781,7 @@ mod tests {
         assert_eq!(opaque(0), 0xFF00_0000);
         assert_eq!(opaque(0x00FF00), crate::hud::rgba(0, 255, 0, 255));
         assert_eq!(
-            opaque(Status::Biomes.color()),
+            opaque(Status::NoiseBiomes.color()),
             crate::hud::rgba(0x80, 0xB2, 0x52, 255)
         );
     }

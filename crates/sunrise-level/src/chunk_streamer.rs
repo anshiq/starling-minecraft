@@ -1852,6 +1852,7 @@ impl ChunkState {
             ChunkStatus::Empty => Status::Empty,
             ChunkStatus::StructureStarts => Status::StructureStarts,
             ChunkStatus::StructureReferences => Status::StructureReferences,
+            ChunkStatus::NoiseBiomes => Status::NoiseBiomes,
             ChunkStatus::Biomes => Status::Biomes,
             ChunkStatus::Terrain => Status::Terrain,
             ChunkStatus::Features => Status::Features,
