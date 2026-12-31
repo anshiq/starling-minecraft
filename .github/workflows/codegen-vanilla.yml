@@ -8,7 +8,7 @@ on:
   # Dispatch needs the file on the default branch; on the port's branch a push of this file runs it.
   push:
     branches: [mc-26.4.1]
-    paths: ['.github/workflows/codegen-vanilla.yml', 'tools/generate_entity_classes.py', 'tools/gen_vanilla_tags.py']
+    paths: ['.github/workflows/codegen-vanilla.yml', 'tools/generate_entity_classes.py', 'tools/gen_vanilla_tags.py', 'research-lock.json']
   workflow_dispatch:
 permissions:
   contents: read

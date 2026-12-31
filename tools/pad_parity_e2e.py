@@ -200,7 +200,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--game', type=Path, default=lab.cargo_target() / f'fast/sunrise-official{EXE}')
     parser.add_argument('--ctl', type=Path, default=lab.cargo_target() / f'fast/sunrise-ctl{EXE}')
-    parser.add_argument('--resources', type=Path, default=ROOT / '.local/sunrise-client/26.4')
+    parser.add_argument('--resources', type=Path, default=ROOT / '.local/sunrise-client/26.4.1')
     parser.add_argument('--only', nargs='*', choices=sorted(CASES), help='run only these cases')
     args = parser.parse_args()
     args.game, args.ctl, args.resources = args.game.resolve(), args.ctl.resolve(), args.resources.resolve()

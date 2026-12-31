@@ -72,7 +72,7 @@ Prints one JSON object on stdout and exits 0. `sunrise` is the build's version; 
     101
   ],
   "launch_api": "0.1.1",
-  "minecraft": "26.4",
+  "minecraft": "26.4.1",
   "options": [
     {
       "name": "--developer-single-player",

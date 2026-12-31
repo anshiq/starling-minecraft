@@ -987,7 +987,7 @@ mod tests {
         use sunrise_core::vanilla_bytes::Writer;
         use sunrise_protocol::buf::{Codec, Reader};
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/sunrise-client/26.4");
+            .join("../../.local/sunrise-client/26.4.1");
         if !dir.is_dir() {
             return;
         }

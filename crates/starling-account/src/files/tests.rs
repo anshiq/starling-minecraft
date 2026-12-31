@@ -252,7 +252,7 @@ fn a_file_that_is_not_the_listed_one_is_refused() {
 #[test]
 fn starlings_pins_are_the_research_lock() {
     let pins = Pins::starling();
-    assert_eq!(pins.version, "26.4");
+    assert_eq!(pins.version, "26.4.1");
     // The pinned version JSON, then every republished one the lock accepts (Sunrise adds them).
     let lock: serde_json::Value =
         serde_json::from_str(include_str!("../../../../research-lock.json")).unwrap();

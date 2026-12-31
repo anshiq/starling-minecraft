@@ -869,7 +869,7 @@ fn a_tall_level_saves_and_loads_its_whole_height() {
         panic!("no WORLD_SURFACE");
     };
     assert_eq!(surface[0] & 0xfff, 2065);
-    assert_eq!(number(saved.tag.get("DataVersion")), Some(5136));
+    assert_eq!(number(saved.tag.get("DataVersion")), Some(5141));
     assert!(saved.tag.get("status").is_some() && saved.tag.get("Status").is_none());
     assert!(
         sections
@@ -1661,8 +1661,16 @@ fn older_worlds_are_upgraded_on_opening() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 #[test]
-fn a_5023_world_is_upgraded_to_26_4_on_opening() {
-    assert_eq!(super::WORLD_DATA_VERSION, 5136);
+fn a_5023_world_is_upgraded_to_26_4_1_on_opening() {
+    assert_eq!(super::WORLD_DATA_VERSION, 5141);
+    assert_upgraded_on_opening(5023);
+}
+/// A 26.4 world (5136) is one data version step behind 26.4.1 and is converted on opening too.
+#[test]
+fn a_5136_world_is_upgraded_to_26_4_1_on_opening() {
+    assert_upgraded_on_opening(5136);
+}
+fn assert_upgraded_on_opening(from: i32) {
     let dir = tempfile::tempdir().unwrap();
     let level = |v: i32| {
         Tag::compound([(
@@ -1673,7 +1681,7 @@ fn a_5023_world_is_upgraded_to_26_4_on_opening() {
             ]),
         )])
     };
-    super::write_dat(&dir.path().join("level.dat"), level(5023)).unwrap();
+    super::write_dat(&dir.path().join("level.dat"), level(from)).unwrap();
     super::upgrade_older_world(dir.path()).unwrap();
     let after = super::read_dat(&dir.path().join("level.dat"))
         .and_then(|r| super::number(r.get("Data")?.get("DataVersion")));

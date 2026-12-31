@@ -31,7 +31,7 @@ def recorded_sounds(folder):
     stamps = [r['timestamp_ms'] for r in rows]
     assert stamps[0] >= 0 and stamps == sorted(stamps), 'out-of-order recording timestamps'
     assert [r['sequence'] for r in rows] == list(range(len(rows))), 'incomplete recording'
-    # 120 is ClientboundSoundPacket in pinned protocol 778. Decode and reencode
+    # 120 is ClientboundSoundPacket in the pinned protocol. Decode and reencode
     # with the existing official codec below; no handwritten sound decoder.
     sounds = [r for r in rows if bytes.fromhex(r['payload'])[0] == 120]
     assert sounds, 'no sound packets'

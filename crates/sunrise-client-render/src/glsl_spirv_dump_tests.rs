@@ -218,7 +218,7 @@ fn vanilla_root() -> PathBuf {
     let root = std::env::var_os("SUNRISE_TEST_RESOURCES")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4")
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4.1")
         });
     assert!(
         root.join("assets/minecraft/shaders/core/text.vsh")

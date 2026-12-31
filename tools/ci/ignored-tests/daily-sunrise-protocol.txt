@@ -10,6 +10,7 @@ sunrise-protocol connection::tests::falls_back_to_ipv6_when_ipv4_refuses lib dai
 sunrise-protocol connection::tests::loopback_with_compression_and_encryption lib daily network
 sunrise-protocol connection::tests::packets_of_every_size_arrive_whole lib daily slow
 sunrise-protocol connection::tests::tcp_stream_enables_nodelay_and_keepalive lib daily network
+sunrise-protocol packets::play::tests::game_rules_follow_the_prepared_registry_in_order lib daily resources
 sunrise-protocol resolver::dns::tests::asks_each_server_in_turn_and_retries_truncated_replies_over_tcp lib daily network
 sunrise-protocol resolver::tests::literal_address_can_connect_without_dns lib daily network
 sunrise-protocol rsa::tests::generated_keys_round_trip lib daily slow

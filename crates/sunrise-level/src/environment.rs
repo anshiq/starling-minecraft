@@ -705,7 +705,7 @@ mod tests {
 
     fn overworld() -> Option<Environment> {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/sunrise-client/26.4");
+            .join("../../.local/sunrise-client/26.4.1");
         root.join("data/minecraft/timeline/day.json")
             .exists()
             .then(|| Environment::load(&ResourceSource::directory(root)).unwrap())

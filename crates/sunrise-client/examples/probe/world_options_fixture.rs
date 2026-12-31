@@ -24,7 +24,16 @@ pub fn main() -> Result<(), Box<dyn Error>> {
                 locked: fields[1].parse()?,
             })
             .encode(),
-            "set" => Serverbound::SetGameRule(SetGameRule { entries }).encode(),
+            "set" => Serverbound::SetGameRule(SetGameRule {
+                entries: entries
+                    .into_iter()
+                    .map(|e| SetGameRuleEntry {
+                        name: e.name,
+                        value: e.value,
+                    })
+                    .collect(),
+            })
+            .encode(),
             "values" => Clientbound::GameRuleValues(GameRuleValues { entries }).encode(),
             _ => return Err("unknown case".into()),
         };

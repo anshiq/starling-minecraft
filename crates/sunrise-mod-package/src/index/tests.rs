@@ -65,7 +65,7 @@ fn a_capability_this_build_does_not_know_blocks_only_its_version() {
     assert_eq!(listed.known(), [Capability::Registries]);
     assert_eq!(listed.unknown(), ["game-read"]);
     assert!(listed.unsupported().unwrap().contains("game-read"));
-    assert!(index.installable(hud, "26.4").is_none());
+    assert!(index.installable(hud, "26.4.1").is_none());
     let pack = index.project("cozy").unwrap();
     assert!(index.installable(pack, &pack.versions[0].game).is_some());
     // Written back, the unknown name stays.
@@ -668,7 +668,7 @@ fn the_newest_unrevoked_version_for_this_game_is_installed() {
     newer.file.sha256 = "2".repeat(64);
     index.projects[0].versions.insert(0, newer);
     let p = index.project("coords_hud").unwrap();
-    assert_eq!(index.installable(p, "26.4").unwrap().version, "0.2.0");
+    assert_eq!(index.installable(p, "26.4.1").unwrap().version, "0.2.0");
     assert_eq!(index.installable(p, "26.3"), None);
     index.revoked.push(Revoked {
         id: "coords_hud".into(),
@@ -677,10 +677,10 @@ fn the_newest_unrevoked_version_for_this_game_is_installed() {
         date: String::new(),
     });
     let p = index.project("coords_hud").unwrap();
-    assert_eq!(index.installable(p, "26.4").unwrap().version, "0.1.0");
+    assert_eq!(index.installable(p, "26.4.1").unwrap().version, "0.1.0");
     index.revoked.last_mut().unwrap().sha256 = None;
     let p = index.project("coords_hud").unwrap();
-    assert_eq!(index.installable(p, "26.4"), None);
+    assert_eq!(index.installable(p, "26.4.1"), None);
 }
 
 #[test]
@@ -759,9 +759,16 @@ fn shader_packs_pass_the_game_s_own_check() {
 }
 
 #[test]
-fn previous_game_candidates_are_limited_to_the_26_4_transition() {
+fn previous_game_candidates_are_limited_to_the_26_4_and_26_3_pairs() {
     let index = sample();
     let mut project = index.project("coords_hud").unwrap().clone();
+    for source in ["26.4", "26.3"] {
+        project.versions[0].game = source.into();
+        project.kind = Kind::Mod;
+        assert!(index.installable(&project, "26.4.1").is_some(), "{source}");
+    }
+    project.versions[0].game = "26.2".into();
+    assert!(index.installable(&project, "26.4.1").is_none());
     project.versions[0].game = "26.3".into();
     for kind in [
         Kind::Mod,
@@ -773,17 +780,17 @@ fn previous_game_candidates_are_limited_to_the_26_4_transition() {
     ] {
         project.kind = kind;
         assert!(
-            index.installable(&project, "26.4").is_some(),
+            index.installable(&project, "26.4.1").is_some(),
             "{:?}",
             project.kind
         );
         assert!(index.installable(&project, "26.5").is_none());
     }
     project.kind = Kind::Modpack;
-    assert!(index.installable(&project, "26.4").is_none());
+    assert!(index.installable(&project, "26.4.1").is_none());
     project.kind = Kind::Mod;
     project.versions[0].api = "0.1".into();
-    assert!(index.installable(&project, "26.4").is_none());
+    assert!(index.installable(&project, "26.4.1").is_none());
 }
 
 /// A native source package with one `runtime/` file.

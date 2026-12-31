@@ -109,7 +109,7 @@ fn prepared_resources() -> PathBuf {
             return path;
         }
     }
-    let fallback = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4");
+    let fallback = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4.1");
     assert!(
         fallback.join("sunrise-resources.json").is_file(),
         "set SUNRISE_TEST_SERVER_PROFILE or SUNRISE_TEST_RESOURCES to prepared 26.3 resources"

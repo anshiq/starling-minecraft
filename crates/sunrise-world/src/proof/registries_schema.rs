@@ -149,7 +149,7 @@ fn vanilla_26_3_registries_match() {
     else {
         return;
     };
-    let sources_root = workspace_root.join(".local/minecraft/26.4/sources/client/net/minecraft");
+    let sources_root = workspace_root.join(".local/minecraft/26.4.1/sources/client/net/minecraft");
     if !sources_root.is_dir() {
         return;
     }

@@ -3536,7 +3536,7 @@ mod tests {
         let root = std::env::var_os("SUNRISE_TEST_RESOURCES")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4")
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4.1")
             });
         for name in effects {
             let path = root.join(resource_path(name));

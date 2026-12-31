@@ -16,9 +16,9 @@ shaders-folder packs and Sunrise shader packs (`.sshader`). Reviewed versions ar
 the format also supports unreviewed Nightly source listings. The formats are defined by
 `sunrise_mod_package::index` and `sunrise_mod_package::modpack`.
 
-## Using 26.3 packages on 26.4
+## Using 26.4 and 26.3 packages on 26.4.1
 
-Keep the original `game`, file and hash together. The 26.4 launcher can offer a 26.3 release under these rules.
+Keep the original `game`, file and hash together. The 26.4.1 launcher can offer a release built for 26.4 (the release just before it, with the same registries) or for 26.3 (26.4 never shipped as a nightly, so 26.3 players move straight to 26.4.1) under these rules.
 
 - Content and WebAssembly mods need API 0.2. The launcher checks the downloaded manifest for game internals before installation.
 - Native source needs a uses table for its pin and matching API fingerprints in the selected SDK. Mods that touch game code, including mixins, loops and internals, need a new pin. Native binaries still require the exact build and target.
@@ -26,7 +26,7 @@ Keep the original `game`, file and hash together. The 26.4 launcher can offer a 
 - Resource and data packs display an older-version warning. The game checks the pack's declared format range when enabling it.
 - Modpacks keep their exact game requirement.
 
-The launcher still checks revocations, capabilities, hashes and signatures. This exception applies only from 26.3 to 26.4.
+The launcher still checks revocations, capabilities, hashes and signatures. This exception covers exactly two pairs, 26.4 → 26.4.1 and 26.3 → 26.4.1 (`PREVIOUS_GAMES`). Packages built for any other game, 26.2 included, are not offered across versions.
 
 ## Repository page fields
 
@@ -47,7 +47,7 @@ takes precedence; this file fills fields the entry leaves out.
     "categories": ["utility"], "tags": ["hud"], "screenshots": ["https://...png"],
     "versions": [{
       "version": "0.1.0", "published": "2026-10-24", "changelog": "",
-      "api": "0.2", "side": "client", "capabilities": ["registries"], "game": "26.4", "sunrise": "26.4-0.1.0",
+      "api": "0.2", "side": "client", "capabilities": ["registries"], "game": "26.4.1", "sunrise": "26.4.1-0.1.0",
       "dependencies": [{ "id": "jei", "version": "^0.5", "optional": true }],
       "file": { "name": "coords_hud-0.1.0.smod", "url": "https://github.com/sunrise-org/sunrise-mods/releases/download/...",
                 "size": 438, "sha256": "e113...", "signature": "untrusted comment: ...\n...\ntrusted comment: ...\n...\n" }
@@ -249,7 +249,7 @@ name = "Cozy"
 version = "1.0.0"
 description = "Coordinates and a calm render distance."
 authors = ["Sunrise"]
-game = "26.4"
+game = "26.4.1"
 
 [[mods]]
 id = "coords_hud"

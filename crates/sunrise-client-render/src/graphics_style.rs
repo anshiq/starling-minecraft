@@ -568,7 +568,7 @@ mod tests {
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../.local/sunrise-client/26.4")
+                    .join("../../.local/sunrise-client/26.4.1")
             });
         let atlas = HudAtlas::build(&sunrise_assets::resource_source::ResourceSource::directory(
             root,

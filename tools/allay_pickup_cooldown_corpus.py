@@ -43,6 +43,7 @@ DELIVERY_ORACLE = {'26.3': {
 }}
 # 26.4 delivers the same way.
 DELIVERY_ORACLE['26.4'] = DELIVERY_ORACLE['26.3']
+DELIVERY_ORACLE['26.4.1'] = DELIVERY_ORACLE['26.3']
 
 
 def allay_pickup_cooldown(full=False):

@@ -28,7 +28,7 @@
           "capabilities": [
             "registries"
           ],
-          "game": "26.4",
+          "game": "26.4.1",
           "file": {
             "name": "coords_hud-0.1.0.smod",
             "url": "https://github.com/sunrise-org/sunrise-mods/releases/download/coords_hud-0.1.0/coords_hud-0.1.0.smod",
@@ -59,7 +59,7 @@
           "version": "1.0.0",
           "published": "2026-10-24",
           "api": "1",
-          "game": "26.4",
+          "game": "26.4.1",
           "requires": [
             {
               "id": "coords_hud",
@@ -70,8 +70,8 @@
           "file": {
             "name": "cozy-1.0.0.spack",
             "url": "https://github.com/sunrise-org/sunrise-mods/releases/download/cozy-1.0.0/cozy-1.0.0.spack",
-            "size": 471,
-            "sha256": "13426dbfbab985c05ccdecadb43255f493e4d3666690759766c13e465f73e2b4"
+            "size": 472,
+            "sha256": "cd5600f9cea10cdb1dce1348b7328713a25c2cbc88ecf9c9d13dda6b0145a1dd"
           }
         }
       ],
@@ -97,7 +97,7 @@
           "version": "1.0.0",
           "published": "2026-10-26",
           "api": "0.1",
-          "game": "26.4",
+          "game": "26.4.1",
           "file": {
             "name": "glow-1.0.0.sshader",
             "url": "https://github.com/sunrise-org/sunrise-mods/releases/download/glow-1.0.0/glow-1.0.0.sshader",
@@ -120,7 +120,7 @@
         {
           "version": "1",
           "api": "1",
-          "game": "26.4",
+          "game": "26.4.1",
           "file": {
             "name": "skyblock.hworld",
             "url": "https://example.org/skyblock.hworld",

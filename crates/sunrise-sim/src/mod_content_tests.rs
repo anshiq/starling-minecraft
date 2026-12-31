@@ -406,7 +406,7 @@ fn an_admitted_archive_keys_resource_caches_by_bytes_not_entry_metadata() {
 }
 
 /// Each game folder reaches the one set of prepared resources through its own link
-/// (`.local/sunrise-client/26.4`), and keeps its own copy of the mods.
+/// (`.local/sunrise-client/26.4.1`), and keeps its own copy of the mods.
 #[cfg(unix)]
 fn game_folder(
     parent: &Path,
@@ -415,7 +415,7 @@ fn game_folder(
     files: &[(&'static str, String)],
 ) -> (PathBuf, Vec<ContentMod>) {
     let folder = parent.join(name);
-    let link = folder.join(".local/sunrise-client/26.4");
+    let link = folder.join(".local/sunrise-client/26.4.1");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(resources, &link).unwrap();
     (link, mod_in(&folder, files))

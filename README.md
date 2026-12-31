@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/Minecraft-Java%2026.4-5D9C3F" alt="Minecraft Java 26.4">
+  <img src="https://img.shields.io/badge/Minecraft-Java%2026.4.1-5D9C3F" alt="Minecraft Java 26.4.1">
   <img src="https://img.shields.io/badge/Rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust">
   <a href="https://github.com/sunrise-org/sunrise"><img src="https://img.shields.io/badge/built%20on-Sunrise-F0795A" alt="Built on Sunrise"></a>
   <img src="https://img.shields.io/badge/platform-Android-2A2470" alt="Android">
@@ -20,7 +20,7 @@
 
 # Starling
 
-**Starling runs Minecraft: Java Edition 26.4 on Android, natively.** It is built on [Sunrise](https://github.com/sunrise-org/sunrise), the Java game rewritten in Rust: it reads the same worlds, follows the same rules and generates the same terrain as Java Edition, and is checked against it by differential tests. You play it on the files from your own copy of Minecraft; it is free, its source is public, and it is unofficial. There is no Java virtual machine and no OpenGL translation in between, so it starts fast and plays smoothly on a phone.
+**Starling runs Minecraft: Java Edition 26.4.1 on Android, natively.** It is built on [Sunrise](https://github.com/sunrise-org/sunrise), the Java game rewritten in Rust: it reads the same worlds, follows the same rules and generates the same terrain as Java Edition, and is checked against it by differential tests. You play it on the files from your own copy of Minecraft; it is free, its source is public, and it is unofficial. There is no Java virtual machine and no OpenGL translation in between, so it starts fast and plays smoothly on a phone.
 
 Co-founded by [JuanLuci](https://github.com/JuanLuci), founder of Starling, and [Vasysik](https://github.com/Vasysik), founder of Horizon Android, now one app.
 
@@ -122,16 +122,16 @@ an ignored build cache. Minecraft jars, libraries and assets are never packaged.
 
 The setup's hand-drawn skin is made by `python packaging/lowbudget/make.py` (with Pillow) into `packaging/lowbudget/pack`, which the APK carries as it is.
 
-The APK contains no game files. On the phone, Starling downloads them from Mojang's servers and prepares them there. To prepare them on a computer instead, it builds its resources from **your own copy** of Minecraft: Java Edition 26.4, verified against the checksums in `research-lock.json`, the same way Sunrise does:
+The APK contains no game files. On the phone, Starling downloads them from Mojang's servers and prepares them there. To prepare them on a computer instead, it builds its resources from **your own copy** of Minecraft: Java Edition 26.4.1, verified against the checksums in `research-lock.json`, the same way Sunrise does:
 
-1. **Client:** install Java Edition with the official launcher and play 26.4 once. Sunrise reads `versions/26.4/`, `libraries/` and `assets/` from the launcher's game directory. If yours lives elsewhere, pass `--minecraft-dir` or set `SUNRISE_MINECRAFT_DIR`.
-2. **Server jar:** the 26.4 server jar, from the `downloads.server.url` in your launcher's `versions/26.4/26.4.json`. Pass it with `--server-jar` or set `SUNRISE_SERVER_JAR`.
+1. **Client:** install Java Edition with the official launcher and play 26.4.1 once. Sunrise reads `versions/26.4.1/`, `libraries/` and `assets/` from the launcher's game directory. If yours lives elsewhere, pass `--minecraft-dir` or set `SUNRISE_MINECRAFT_DIR`.
+2. **Server jar:** the 26.4.1 server jar, from the `downloads.server.url` in your launcher's `versions/26.4.1/26.4.1.json`. Pass it with `--server-jar` or set `SUNRISE_SERVER_JAR`.
 
 ```sh
 cargo run --release -p sunrise-prepare -- --prepare --server-jar ~/Downloads/server.jar   # needs JDK 25
 ```
 
-The prepared files land in the gitignored `.local/sunrise-client/26.4`. Zip that folder, rename the zip to `.starling` and open it with Starling. It is derived from the game: never commit it or share it.
+The prepared files land in the gitignored `.local/sunrise-client/26.4.1`. Zip that folder, rename the zip to `.starling` and open it with Starling. It is derived from the game: never commit it or share it.
 
 ## Contributing
 

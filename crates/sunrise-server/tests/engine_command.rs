@@ -93,7 +93,7 @@ printf '%s\n' '{"output_version":OUTPUT_VERSION}' > "$out/sunrise-prepare.json"
     let path = probe(true);
     assert_eq!(
         Path::new(&path),
-        install.join("game-files/sunrise-client/26.4-server")
+        install.join("game-files/sunrise-client/26.4.1-server")
     );
     assert!(!install.join("game-files").exists());
     assert_eq!(fs::read_dir(&server).unwrap().count(), 1);

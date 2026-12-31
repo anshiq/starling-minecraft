@@ -4843,7 +4843,7 @@ mod tests {
             .or_else(|| std::env::var_os("SUNRISE_RESOURCES"))
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4")
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4.1")
             });
         if !root.join("worldgen/world_presets.json").exists() {
             eprintln!("skipping: no worldgen bundle at {}", root.display());

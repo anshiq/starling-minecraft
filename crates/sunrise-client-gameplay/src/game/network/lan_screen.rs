@@ -839,7 +839,7 @@ impl crate::game::ClientGame<'_> {
                     S::SetGameRule(play::SetGameRule {
                         entries: changes
                             .into_iter()
-                            .map(|(name, value)| play::GameRuleEntry {
+                            .map(|(name, value)| play::SetGameRuleEntry {
                                 name,
                                 value: value.to_string(),
                             })

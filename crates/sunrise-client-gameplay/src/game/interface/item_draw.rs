@@ -2375,7 +2375,7 @@ pub(in crate::game) mod tests {
                     .map(std::path::PathBuf::from)
                     .unwrap_or_else(|| {
                         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                            .join("../../.local/sunrise-client/26.4")
+                            .join("../../.local/sunrise-client/26.4.1")
                     });
                 fn parse_pos(v: &Value) -> [[u32; 3]; 4] {
                     let arr = v.as_array().unwrap();

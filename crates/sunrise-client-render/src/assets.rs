@@ -727,7 +727,7 @@ mod tests {
     #[test]
     fn always_edible_and_consume_effects_loaded() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/sunrise-client/26.4");
+            .join("../../.local/sunrise-client/26.4.1");
         if !root.join("items.json").exists() {
             return;
         }

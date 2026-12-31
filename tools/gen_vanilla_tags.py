@@ -19,7 +19,7 @@ import sys
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-JAR = ROOT / ".local/minecraft/26.4/jars/server-game.jar"
+JAR = ROOT / ".local/minecraft/26.4.1/jars/server-game.jar"
 OUT = ROOT / "crates/sunrise-game-data/src/tags/vanilla.rs"
 TAG_PREFIX = "data/minecraft/tags/"
 
