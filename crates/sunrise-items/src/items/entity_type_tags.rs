@@ -85,8 +85,20 @@ const FLAGS: [(EntityTypeTag, u32); 22] = [
         EntityTypeTags::IMMUNE_TO_OOZING,
     ),
     (
-        EntityTypeTag::IgnoresPoisonAndRegen,
-        EntityTypeTags::IGNORES_POISON_AND_REGEN,
+        EntityTypeTag::ImmuneToPoison,
+        EntityTypeTags::IMMUNE_TO_POISON,
+    ),
+    (
+        EntityTypeTag::ImmuneToRegeneration,
+        EntityTypeTags::IMMUNE_TO_REGENERATION,
+    ),
+    (
+        EntityTypeTag::ImmuneToWeakness,
+        EntityTypeTags::IMMUNE_TO_WEAKNESS,
+    ),
+    (
+        EntityTypeTag::ImmuneToWither,
+        EntityTypeTags::IMMUNE_TO_WITHER,
     ),
     (
         EntityTypeTag::CannotBeDismountedByItemUsage,
@@ -122,11 +134,15 @@ impl EntityTypeTags {
     pub const FALL_DAMAGE_IMMUNE: u32 = 1 << 14;
     pub const IMMUNE_TO_INFESTED: u32 = 1 << 15;
     pub const IMMUNE_TO_OOZING: u32 = 1 << 16;
-    pub const IGNORES_POISON_AND_REGEN: u32 = 1 << 17;
+    /// 26.4 split 26.3's `ignores_poison_and_regen` into one tag per effect.
+    pub const IMMUNE_TO_POISON: u32 = 1 << 17;
     pub const CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE: u32 = 1 << 18;
     pub const RAIDERS: u32 = 1 << 19;
     pub const NOT_AFFECTED_BY_GEYSERS: u32 = 1 << 20;
     pub const REDIRECTABLE_PROJECTILE: u32 = 1 << 21;
+    pub const IMMUNE_TO_REGENERATION: u32 = 1 << 22;
+    pub const IMMUNE_TO_WEAKNESS: u32 = 1 << 23;
+    pub const IMMUNE_TO_WITHER: u32 = 1 << 24;
 
     /// The component registry's entity type index, including content-mod types.
     pub fn registry_ids(
