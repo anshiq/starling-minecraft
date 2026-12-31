@@ -6086,6 +6086,8 @@ impl<O: OccupantKey> ServerEffectBodies<O> for StoreEffects<'_, O> {
         self.0.latch_body(at, EFFECT_LATCH_ITEM_FRAME_ITEM);
     }
     fn hanging_recalculate_bounding_box(&mut self, at: O) {
+        // 26.4's `setOldPos()` after it changes nothing here: a server's painting keeps no old
+        // position (it never moves); the client's replica takes it.
         self.0.recalculate_hanging_box(at);
     }
     fn guardian_reset_attack_target(&mut self, at: O) {

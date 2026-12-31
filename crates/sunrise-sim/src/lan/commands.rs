@@ -984,7 +984,8 @@ mod tests {
 
     #[test]
     fn the_26_4_report_builds_a_decodable_command_packet() {
-        use sunrise_protocol::buf::{Codec, Reader, Writer};
+        use sunrise_core::vanilla_bytes::Writer;
+        use sunrise_protocol::buf::{Codec, Reader};
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/sunrise-client/26.4");
         if !dir.is_dir() {

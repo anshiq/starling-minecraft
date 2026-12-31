@@ -4059,8 +4059,7 @@ mod tests {
         shield.damage = 5;
         shield
             .data_mut()
-            .other
-            .push(("minecraft:max_damage".to_owned(), Tag::Int(5)));
+            .set_other("minecraft:max_damage", Some(Tag::Int(5)));
         // ItemStackTemplate.validateStrict rejects the broken result stack.
         assert!(run(&recipe, &[banner.clone(), shield.clone()]).is_none());
         // One short of broken decorates.

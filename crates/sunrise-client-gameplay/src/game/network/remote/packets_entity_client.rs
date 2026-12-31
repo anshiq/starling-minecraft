@@ -506,6 +506,19 @@ impl ClientEffectBodies<ClientOccupant> for ClientEntityEffects<'_, '_> {
     fn hanging_recalculate_bounding_box(&mut self, _at: ClientOccupant) {
         self.forward();
         self.game.refresh_client_replica_bounds(self.lp, self.key);
+        // 26.4 `Painting.onSyncedDataUpdated`: `setOldPos()` after `recalculateBoundingBox()`, so a
+        // new variant's position is not interpolated from the old one.
+        let position = self
+            .game
+            .client
+            .replica_store
+            .base(self.key)
+            .map(|b| b.position());
+        if let (Some(position), Some(pose)) =
+            (position, self.game.client.replicas.live_pose_mut(self.key))
+        {
+            pose.old_pos = position;
+        }
     }
 
     fn shulker_rebuild_bounding_box(&mut self, _at: ClientOccupant) {

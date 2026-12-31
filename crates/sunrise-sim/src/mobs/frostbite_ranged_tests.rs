@@ -30,13 +30,13 @@ fn distance_after(ticks: i32) -> Option<f64> {
             let mut w = w.clone();
             let player = Vec3::new(-9.5, 64.0, 0.5);
             w.player = Some(test_player(player));
-            let mut m = Mob::new(
+            let mut m = TestMob::new(
                 1,
                 Arc::new(types.types["minecraft:frostbite"].clone()),
                 Vec3::new(0.5, 64.0, 0.5),
                 0.0,
             );
-            crate::mobs::ai::register(&mut m);
+            crate::mobs::ai::register(&mut m.mob);
             // `RangedZombie.shouldDoRangedAttack`: only with an ice ball in hand, as it spawns.
             m.extra
                 .set_main_hand_stack(Some(crate::items::ItemStack::new("minecraft:ice_ball", 1)));
@@ -46,9 +46,10 @@ fn distance_after(ticks: i32) -> Option<f64> {
             let mut events = Vec::new();
             for _ in 0..ticks {
                 events.clear();
-                crate::mobs::ai::tick(&mut m, &w, &mut level.level(), &mut events);
+                let old_pos = m.server_old().pos;
+                crate::mobs::ai::tick(&mut m.turn(), old_pos, &w, &mut level.level(), &mut events);
             }
-            out = Some(m.position.x - player.x);
+            out = Some(m.base.position().x - player.x);
         },
     );
     ran.then_some(out).flatten()

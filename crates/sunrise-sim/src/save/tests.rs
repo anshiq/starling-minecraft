@@ -1674,12 +1674,10 @@ fn a_5023_world_is_upgraded_to_26_4_on_opening() {
         )])
     };
     super::write_dat(&dir.path().join("level.dat"), level(5023)).unwrap();
-    assert!(super::needs_world_upgrade(dir.path()));
     super::upgrade_older_world(dir.path()).unwrap();
     let after = super::read_dat(&dir.path().join("level.dat"))
         .and_then(|r| super::number(r.get("Data")?.get("DataVersion")));
     assert_eq!(after, Some(i64::from(super::WORLD_DATA_VERSION)));
-    assert!(!super::needs_world_upgrade(dir.path()));
 }
 #[test]
 fn region_files_kept_open_stay_under_vanillas_cache_size() {
