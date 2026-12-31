@@ -1,2 +1,3 @@
 # starling-account's ignored tests that never run in the daily shards, and who runs them (README.md: `manual`).
 starling-account the_android_runtime_unpacks by-hand manual # needs the downloaded Android runtime archive in STARLING_TEST_JRE; timed by hand
+starling-account live_sign_in_and_renewal by-hand manual # signs in to tlauncher.org with the account in TLAUNCHER_USER and TLAUNCHER_PASSWORD

@@ -269,10 +269,10 @@ pub(super) enum Action {
     Account,
     AddAccount,
     SignIn,
-    ElySignIn,
+    FormSignIn(crate::ha_launcher::account::Provider),
     MicrosoftAccount,
     OfflineAccount,
-    SubmitEly,
+    SubmitForm,
     SavedAccounts,
     SavedPage(bool),
     SelectAccount(usize),
@@ -6081,10 +6081,10 @@ impl Launcher {
                 self.login.refresh_status();
                 self.login.visible = true;
                 self.login.offline = false;
-                self.login.ely = false;
+                self.login.form = None;
                 if self.login.signed_in {
                     // Already signed in: open the selector, with the current
-                    // Microsoft/Ely.by account called out, instead of asking
+                    // Microsoft, Ely.by or TLauncher account called out, instead of asking
                     // the player to choose a provider again.
                     self.login.providers = false;
                     self.login.choosing = true;
@@ -6098,13 +6098,13 @@ impl Launcher {
                 self.login.choosing = false;
                 self.login.providers = true;
                 self.login.offline = false;
-                self.login.ely = false;
+                self.login.form = None;
                 self.login.visible = true;
             }
             Some(Action::OfflineAccount | Action::MicrosoftAccount) => {
                 self.login.providers = false;
                 self.login.offline = matches!(action, Some(Action::OfflineAccount));
-                self.login.ely = false;
+                self.login.form = None;
                 self.login.choosing = false;
                 self.login.visible = true;
             }
@@ -6112,7 +6112,7 @@ impl Launcher {
                 self.login.providers = false;
                 self.login.refresh_status();
                 self.login.choosing = true;
-                self.login.ely = false;
+                self.login.form = None;
             }
             Some(Action::SavedPage(next)) => {
                 if next && self.login.account_offset + 3 < self.login.saved_accounts.len() {
@@ -6144,17 +6144,17 @@ impl Launcher {
                 self.login.refresh_status();
                 self.refresh_wardrobe_account();
             }
-            Some(Action::ElySignIn) => {
+            Some(Action::FormSignIn(provider)) => {
                 self.login.providers = false;
                 self.login.close();
-                self.login.ely = true;
+                self.login.form = Some(provider);
                 self.login.visible = true;
             }
-            Some(Action::SubmitEly) => {
+            Some(Action::SubmitForm) => {
                 self.catalog.editing = None;
                 crate::ha_launcher::platform::hide();
                 if !self.login.pending() {
-                    self.login.start_ely();
+                    self.login.start_form();
                 }
             }
             Some(Action::CloseLogin) => {

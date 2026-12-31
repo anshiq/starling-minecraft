@@ -1737,6 +1737,7 @@ fn the_account_screen_offers_signing_in_and_goes_back() {
         .collect();
     assert!(labels.contains(&"Microsoft".to_owned()));
     assert!(labels.contains(&"Ely.by".to_owned()));
+    assert!(labels.contains(&"TLauncher".to_owned()));
     assert!(labels.contains(&lang::get("starling.account.offline")));
     f.title.escape();
     assert_eq!(
@@ -3103,6 +3104,29 @@ fn account_secret_fields_accept_credentials_without_chat_filtering_or_debug_disc
         assert!(!format!("{screen:?}").contains("Secret"));
     }
     assert!(!format!("{:?}", f.title.caret.borrow()).contains("Secret"));
+}
+
+#[test]
+fn the_tlauncher_form_has_a_name_and_a_hidden_password_only() {
+    let mut f = Fixture::new();
+    f.title.mode = Mode::Account(account::Screen::default());
+    f.click(&lang::get("starling.account.add"));
+    f.click("TLauncher");
+    let labels: Vec<String> = f
+        .title
+        .buttons(480.0, 262.0)
+        .into_iter()
+        .map(|b| b.label)
+        .collect();
+    assert!(labels.contains(&lang::get("starling.account.log_in")));
+    assert!(!labels.contains(&lang::get("starling.account.register")));
+    f.title.type_text("Player");
+    f.title.tab_dir(false, (480.0, 262.0));
+    assert!(f.title.password_focused());
+    f.title.type_text("Secret§1");
+    assert_eq!(f.title.focused_field().unwrap().1, "Secret§1");
+    f.title.tab_dir(false, (480.0, 262.0));
+    assert_eq!(f.title.focused_field().unwrap().1, "Player");
 }
 
 #[cfg(test)]

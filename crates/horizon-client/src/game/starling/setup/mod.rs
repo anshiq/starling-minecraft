@@ -85,6 +85,7 @@ enum Action {
     HorizonDone,
     SignIn,
     Ely,
+    Tlauncher,
     AccountBack,
     SubmitForm,
     Register,
@@ -143,7 +144,7 @@ pub(super) struct Setup {
     #[cfg(target_os = "android")]
     onboarding: Option<onboarding::Onboarding>,
     /// The buttons as last drawn (dp): rectangle and what it does.
-    buttons: Cell<[Option<([f32; 4], Action)>; 5]>,
+    buttons: Cell<[Option<([f32; 4], Action)>; 6]>,
     fishing: fishing::Fishing,
     /// The water as last drawn (dp), while there is a wait to pass.
     pond: Cell<Option<[f32; 4]>>,
@@ -272,10 +273,10 @@ fn account_step(setup: &Setup, state: State) -> Step {
             Step::Start
         }
         State::Resuming => Step::Talking(tr("restoring")),
-        State::Starting => Step::Talking(tr(if setup.provider == Some(Kind::Ely) {
-            "ely_working"
-        } else {
-            "requesting_code"
+        State::Starting => Step::Talking(tr(match setup.provider {
+            Some(Kind::Ely) => "ely_working",
+            Some(Kind::Tlauncher) => "tlauncher_working",
+            _ => "requesting_code",
         })),
         State::Progress(stage) => Step::Talking(horizon_client::lang::get(stage.key())),
         State::SignedIn(_) => Step::Talking(tr("setup.preparing")),
@@ -514,6 +515,7 @@ fn buttons(step: &Step) -> Vec<(String, Action)> {
         Step::Start => vec![
             (tr("setup.microsoft"), Action::SignIn),
             (tr("setup.ely_title"), Action::Ely),
+            (tr("setup.tlauncher_title"), Action::Tlauncher),
             (tr("setup.offline_title"), Action::Offline),
             (tr("setup.import"), Action::Pick),
         ],
@@ -682,7 +684,7 @@ impl Loading {
         let (w, h) = (ui.w, ui.h);
         if let Some(form) = &self.setup.form {
             ui.fill(0., 0., w, h, color::bg());
-            let mut drawn = [None; 5];
+            let mut drawn = [None; 6];
             #[cfg(target_os = "android")]
             let available_h =
                 (h - horizon_client::android::ime_height() as f32 / ui.density).max(320.);
@@ -699,7 +701,7 @@ impl Loading {
                 color::text(),
                 &horizon_client::lang::get("starling.diagnostics.title"),
             );
-            drawn[4] = Some((rect, Action::Diagnostics));
+            drawn[5] = Some((rect, Action::Diagnostics));
             ui.finish();
             self.setup.buttons.set(drawn);
             self.setup.pond.set(None);
@@ -745,11 +747,16 @@ impl Loading {
         if let Some(note) = &note {
             card_h += 8.0 + note.len() as f32 * 18.0;
         }
+        // Two columns from four buttons on; three for five where they are wide enough.
+        let columns = match actions.len() {
+            n @ 0..=3 => n.max(1),
+            4 => 2,
+            _ if inner >= 560.0 => 3,
+            _ => 2,
+        };
+        let more_rows = (actions.len().div_ceil(columns).max(1) - 1) as f32 * (button_h + 12.0);
         if !actions.is_empty() {
-            card_h += 22.0 + button_h;
-            if actions.len() > 3 {
-                card_h += button_h + 12.;
-            }
+            card_h += 22.0 + button_h + more_rows;
         }
         card_h += pad;
         // With a wait to pass, the card goes up, over the water.
@@ -802,12 +809,10 @@ impl Loading {
                 ty += 18.0;
             }
         }
-        let mut drawn = [None; 5];
+        let mut drawn = [None; 6];
         let shown: Vec<_> = actions.iter().collect();
         if !shown.is_empty() {
-            let by =
-                y + card_h - pad - button_h - if shown.len() > 3 { button_h + 12. } else { 0. };
-            let columns = if shown.len() > 3 { 2 } else { shown.len() };
+            let by = y + card_h - pad - button_h - more_rows;
             let bw = (inner - 12.0 * (columns - 1) as f32) / columns as f32;
             for (i, (text, action)) in shown.iter().enumerate() {
                 // The first is the main one, on the right.
@@ -889,7 +894,7 @@ impl Loading {
             color::text(),
             &horizon_client::lang::get("starling.diagnostics.title"),
         );
-        drawn[4] = Some((rect, Action::Diagnostics));
+        drawn[5] = Some((rect, Action::Diagnostics));
         ui.finish();
         self.setup.buttons.set(drawn);
         // Fishing under the card: the card itself takes no cast.
@@ -1007,11 +1012,16 @@ impl Loading {
         match action {
             #[cfg(target_os = "android")]
             Action::FinishOnboarding(directly) => self.finish_onboarding(directly),
-            Action::Ely => {
-                self.setup.provider = Some(Kind::Ely);
+            Action::Ely | Action::Tlauncher => {
+                let kind = if action == Action::Ely {
+                    Kind::Ely
+                } else {
+                    Kind::Tlauncher
+                };
+                self.setup.provider = Some(kind);
                 self.setup.dismiss_signin_error = true;
                 self.setup.cancelled = true;
-                self.setup.form = Some(Form::new(Kind::Ely));
+                self.setup.form = Some(Form::new(kind));
             }
             Action::SubmitForm => {
                 if let Some(form) = &mut self.setup.form {
@@ -1130,6 +1140,9 @@ impl Loading {
                 }
                 (_, Files::Failed(_)) => accounts::download_files(),
                 _ if self.setup.provider == Some(Kind::Ely) => self.setup_action(Action::Ely),
+                _ if self.setup.provider == Some(Kind::Tlauncher) => {
+                    self.setup_action(Action::Tlauncher)
+                }
                 _ if self.setup.provider == Some(Kind::Offline) => {
                     self.setup.form = Some(Form::new(Kind::Offline));
                 }
@@ -1143,13 +1156,14 @@ impl Loading {
 mod account_tests {
     use super::*;
     #[test]
-    fn first_start_offers_both_providers_offline_and_import_without_losing_diagnostics_slot() {
+    fn first_start_offers_every_provider_offline_and_import_without_losing_diagnostics_slot() {
         let actions: Vec<_> = buttons(&Step::Start).into_iter().map(|(_, a)| a).collect();
         assert!(actions.contains(&Action::SignIn));
         assert!(actions.contains(&Action::Ely));
+        assert!(actions.contains(&Action::Tlauncher));
         assert!(actions.contains(&Action::Offline));
         assert!(actions.contains(&Action::Pick));
-        assert_eq!(actions.len(), 4);
+        assert_eq!(actions.len(), 5);
     }
     #[test]
     fn cancelled_setup_does_not_trap_a_saved_profile_in_talking() {

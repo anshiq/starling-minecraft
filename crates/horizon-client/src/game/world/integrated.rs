@@ -471,13 +471,16 @@ impl Game<'_> {
             |options| options.rules.registry().clone(),
         );
         // `IntegratedServer`'s constructor: `setSingleplayerProfile(minecraft.getGameProfile())`
-        // — the signed-in account's own UUID. Only an offline start names its player by the
-        // offline profile. The owner is the world's player, so a world without
-        // `singleplayer_uuid` (a Realms download, `renameAndDropPlayer`) finds the owner's
-        // `players/data/<uuid>.dat` instead of starting a new player.
+        // — the signed-in account's own UUID, a TLauncher profile's included, which has no
+        // session. Only an offline start names its player by the offline profile. The owner is
+        // the world's player, so a world without `singleplayer_uuid` (a Realms download,
+        // `renameAndDropPlayer`) finds the owner's `players/data/<uuid>.dat` instead of starting
+        // a new player.
         let owner = auth
             .as_ref()
-            .map_or_else(|| offline_uuid(&player), |a| a.uuid);
+            .map(|a| a.uuid)
+            .or_else(|| horizon_client::accounts::world_uuid(&player))
+            .unwrap_or_else(|| offline_uuid(&player));
         let launch = Launch {
             rule_registry: rule_registry.clone(),
             folder: folder.to_owned(),
@@ -963,6 +966,12 @@ impl Game<'_> {
             integrated: true,
         };
         let owner = launch.owner;
+        // Without a session the world opens to the LAN in offline mode: the owner's name stays
+        // theirs there, even when their UUID is not the one it gives (a TLauncher profile).
+        let owner_name = launch
+            .owner_profile
+            .is_none()
+            .then(|| offline_uuid(&launch.player));
         let published = flags.clone();
         let local_players = flags.clone();
         let net = NetConfig {
@@ -977,7 +986,7 @@ impl Game<'_> {
             })),
             gate: Some(Arc::new(move |address, uuid, _| {
                 refused(
-                    uuid == owner,
+                    uuid == owner || Some(uuid) == owner_name,
                     published.published.load(Ordering::Relaxed) != 0,
                     published.split_players.lock().unwrap().contains(&uuid),
                     address == horizon_client::lan::conn::MEMORY_ADDRESS,

@@ -120,6 +120,11 @@ pub fn vertex_light(packed: u8) -> u32 {
 /// December in the local time zone), read once when the renderer is created.
 fn extended_christmas() -> bool {
     use chrono::Datelike;
+    // Tests' atlases hold only the year-round chest textures, so they must
+    // not turn into Christmas chests when the suite runs on 24–26 December.
+    if cfg!(test) {
+        return false;
+    }
     static XMAS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *XMAS.get_or_init(|| {
         let now = chrono::Local::now();

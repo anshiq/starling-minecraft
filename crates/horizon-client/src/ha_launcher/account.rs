@@ -101,6 +101,10 @@ impl SignIn {
         crate::accounts::sign_in_ely(username, password, otp);
         Self
     }
+    pub fn start_tlauncher(username: String, password: String) -> Self {
+        crate::accounts::sign_in_tlauncher(username, password);
+        Self
+    }
     pub fn state(&self) -> SignInState {
         use crate::accounts::State;
         match crate::accounts::state() {

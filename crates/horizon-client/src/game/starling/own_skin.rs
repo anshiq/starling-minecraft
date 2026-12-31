@@ -234,7 +234,7 @@ impl Game<'_> {
         if session.as_ref().is_some_and(|a| !a.is_ely()) {
             return None;
         }
-        if let Some(textures) = Self::ely_account_textures() {
+        if let Some(textures) = Self::provider_account_textures() {
             return Some(textures);
         }
         let account = session?;
@@ -243,11 +243,11 @@ impl Game<'_> {
         self.own_skin.elyby.textures(&account.name)
     }
 
-    /// The playing Ely.by account's own skin as Ely.by named it at its sign-in or last renewal
-    /// (`accounts::ely_skin`): there at once, with no lookup by name, no session yet and whether
+    /// The playing Ely.by or TLauncher account's own skin as named at its sign-in or last renewal
+    /// (`accounts::provider_skin`): there at once, with no lookup by name, no session yet and whether
     /// or not Ely.by Skins is on. None for another profile.
-    fn ely_account_textures() -> Option<horizon_client::skins::Textures> {
-        let (url, slim) = horizon_client::accounts::ely_skin()?;
+    fn provider_account_textures() -> Option<horizon_client::skins::Textures> {
+        let (url, slim) = horizon_client::accounts::provider_skin()?;
         Some(horizon_client::skins::Textures {
             skin: Some(url),
             slim,
@@ -272,7 +272,7 @@ impl Game<'_> {
 
     /// The skin the player wears where no server gives one (single player, the title screen):
     /// the file Skin Customization chose for the playing profile, else a Microsoft account's own,
-    /// else, playing offline or as Ely.by, the one the name worlds open with has on Ely.by. None
+    /// else a TLauncher account's, else, playing offline or as Ely.by, the one the name worlds open with has on Ely.by. None
     /// for the default skin.
     pub(in crate::game) fn worn_skin(&mut self) -> Option<(String, bool)> {
         match self.own_worn() {
@@ -294,7 +294,7 @@ impl Game<'_> {
             Some(_) => true,
             None => false,
         };
-        let textures = if let Some(textures) = Self::ely_account_textures() {
+        let textures = if let Some(textures) = Self::provider_account_textures() {
             textures
         } else {
             if !self.elyby_enabled() && !ely {

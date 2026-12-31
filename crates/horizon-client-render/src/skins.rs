@@ -682,9 +682,17 @@ fn resample_64(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `MinecraftProfileTexture.getHash`: the base name of the URL's path.
+/// `MinecraftProfileTexture.getHash`: the base name of the URL's path. A TLauncher skin's file is
+/// named after its player and changes under that name: its version (`?v=`, starling-account's
+/// `tlauncher`) is part of the hash, so a changed skin is not the one kept on disk.
 pub fn texture_hash(url: &str) -> Option<String> {
     let rest = url.split_once("://")?.1;
+    if rest.starts_with("auth.tlauncher.org/")
+        && let Some((file, version)) = rest.split_once("?v=")
+    {
+        let name = file.rsplit('/').next()?;
+        return Some(format!("{name}-{version}"));
+    }
     let path = &rest[rest.find('/').unwrap_or(rest.len())..];
     let path = &path[..path.find(['?', '#']).unwrap_or(path.len())];
     let name = &path[path.rfind(['/', '\\']).map_or(0, |i| i + 1)..];
@@ -1892,6 +1900,13 @@ mod tests {
             texture_hash("http://textures.minecraft.net/texture/abc.png?x=1").unwrap(),
             "abc"
         );
+        let tlauncher = |v| {
+            texture_hash(&format!(
+                "https://auth.tlauncher.org/skin/fileservice/skins/skin_a.png?v={v}"
+            ))
+            .unwrap()
+        };
+        assert_ne!(tlauncher("1"), tlauncher("2"));
     }
 
     /// `SkinManager.registerTextures` waits on the skin, cape and elytra

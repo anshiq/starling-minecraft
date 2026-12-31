@@ -5,7 +5,14 @@ use winit::keyboard::KeyCode;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Ely,
+    Tlauncher,
     Offline,
+}
+impl Kind {
+    /// A name and password form.
+    fn signs_in(self) -> bool {
+        self != Kind::Offline
+    }
 }
 pub(super) struct Form {
     pub kind: Kind,
@@ -35,10 +42,14 @@ impl Form {
         }
     }
     fn count(&self) -> usize {
-        if self.kind == Kind::Ely { 3 } else { 1 }
+        match self.kind {
+            Kind::Ely => 3,
+            Kind::Tlauncher => 2,
+            Kind::Offline => 1,
+        }
     }
     fn secret(&self) -> bool {
-        self.kind == Kind::Ely && self.focus.is_some_and(|i| i > 0)
+        self.kind.signs_in() && self.focus.is_some_and(|i| i > 0)
     }
     fn sync(&self, show: bool) {
         #[cfg(target_os = "android")]
@@ -169,31 +180,38 @@ impl Form {
     }
     pub fn submit(&mut self) -> bool {
         if self.fields[0].value.trim().is_empty()
-            || (self.kind == Kind::Ely && self.fields[1].value.is_empty())
+            || (self.kind.signs_in() && self.fields[1].value.is_empty())
         {
             return false;
         }
         self.hide();
-        if self.kind == Kind::Ely {
-            accounts::sign_in_ely(
+        match self.kind {
+            Kind::Ely => accounts::sign_in_ely(
                 self.fields[0].value.clone(),
                 std::mem::take(&mut self.fields[1].value),
                 std::mem::take(&mut self.fields[2].value),
-            );
-        } else {
-            accounts::add_offline(self.fields[0].value.clone());
+            ),
+            Kind::Tlauncher => accounts::sign_in_tlauncher(
+                self.fields[0].value.clone(),
+                std::mem::take(&mut self.fields[1].value),
+            ),
+            Kind::Offline => accounts::add_offline(self.fields[0].value.clone()),
         }
         true
     }
     pub fn draw(
         &self,
         ui: &mut Ui,
-        actions: &mut [Option<([f32; 4], Action)>; 5],
+        actions: &mut [Option<([f32; 4], Action)>; 6],
         available_h: f32,
     ) {
         let w = ui.w;
         let cw = (w - 32.).min(520.);
-        let ch = if self.kind == Kind::Ely { 352. } else { 206. };
+        let ch = match self.kind {
+            Kind::Ely => 352.,
+            Kind::Tlauncher => 294.,
+            Kind::Offline => 206.,
+        };
         let x = (w - cw) / 2.;
         let y = ((available_h - ch) / 2.).max(8.);
         let inner = cw - 32.;
@@ -205,10 +223,10 @@ impl Form {
             x + 16.,
             y + 14.,
             color::text(),
-            &tr(if self.kind == Kind::Ely {
-                "setup.ely_title"
-            } else {
-                "setup.offline_title"
+            &tr(match self.kind {
+                Kind::Ely => "setup.ely_title",
+                Kind::Tlauncher => "setup.tlauncher_title",
+                Kind::Offline => "setup.offline_title",
             }),
         );
         let mut rects = [[0.; 4]; 3];
@@ -221,10 +239,10 @@ impl Form {
                 x + 16.,
                 fy,
                 color::MUTED,
-                &tr(if self.kind == Kind::Offline {
-                    "name"
-                } else {
-                    ["login", "password", "otp"][i]
+                &tr(match self.kind {
+                    Kind::Ely => ["login", "password", "otp"][i],
+                    Kind::Tlauncher => ["tlauncher_login", "password", ""][i],
+                    Kind::Offline => "name",
                 }),
             );
             ui.rounded(rect[0], rect[1], rect[2], rect[3], 6., color::raised());
@@ -232,7 +250,7 @@ impl Form {
                 ui.border(rect[0], rect[1], rect[2], rect[3], 6., color::ACCENT);
             }
             let raw = &self.fields[i].value;
-            let shown = if self.kind == Kind::Ely && (i == 2 || (i == 1 && !self.show_password)) {
+            let shown = if self.kind.signs_in() && (i == 2 || (i == 1 && !self.show_password)) {
                 "*".repeat(raw.chars().count())
             } else {
                 raw.clone()
@@ -263,11 +281,10 @@ impl Form {
             }
         }
         self.rects.set(rects);
-        let specs = if self.kind == Kind::Ely {
-            vec![
+        let specs = if self.kind.signs_in() {
+            let mut specs = vec![
                 (tr("log_in"), Action::SubmitForm),
                 (tr("back"), Action::AccountBack),
-                (tr("register"), Action::Register),
                 (
                     tr(if self.show_password {
                         "hide_password"
@@ -276,7 +293,11 @@ impl Form {
                     }),
                     Action::Reveal,
                 ),
-            ]
+            ];
+            if self.kind == Kind::Ely {
+                specs.insert(2, (tr("register"), Action::Register));
+            }
+            specs
         } else {
             vec![
                 (tr("save"), Action::SubmitForm),

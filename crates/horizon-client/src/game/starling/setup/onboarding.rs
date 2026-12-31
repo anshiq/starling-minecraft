@@ -56,7 +56,7 @@ impl Loading {
         if !onboarding.visible {
             onboarding.visible = true;
             log::info!("Starling: showing first-run preferences");
-            self.setup.buttons.set([None; 5]);
+            self.setup.buttons.set([None; 6]);
             self.setup.pond.set(None);
             if let Some(window) = &self.window {
                 window.request_redraw();
