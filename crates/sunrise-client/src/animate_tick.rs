@@ -1977,6 +1977,7 @@ fn block_animate_tick(
         Animate::BubbleColumn { drag } => {
             if drag {
                 engine.add_with(
+                    None,
                     &ParticleOptions::current_down(0.5),
                     [fx + 0.5, fy + 0.8, fz],
                     [0.0; 3],
@@ -1996,6 +1997,7 @@ fn block_animate_tick(
                 }
             } else {
                 engine.add_with(
+                    None,
                     &ParticleOptions::bubble_column_up(0.5),
                     [fx + 0.5, fy, fz + 0.5],
                     [0.0, 0.04, 0.0],
@@ -2009,6 +2011,7 @@ fn block_animate_tick(
                     fz + f64::from(r.next_float()),
                 ];
                 engine.add_with(
+                    None,
                     &ParticleOptions::bubble_column_up(0.5),
                     p,
                     [0.0, 0.04, 0.0],

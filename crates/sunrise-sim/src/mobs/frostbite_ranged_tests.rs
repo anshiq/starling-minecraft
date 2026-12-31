@@ -3,6 +3,7 @@
 //! moving it to the target while it throws instead of stopping once the target is in
 //! range and seen.
 use super::*;
+use crate::mobs::TestMob;
 use crate::mobs::world::{test_player, with_built_test_world};
 use std::sync::Arc;
 
