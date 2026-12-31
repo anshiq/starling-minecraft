@@ -102,7 +102,7 @@ impl crate::game::ServerGame<'_> {
                 &Self::border_rel(lp.common.lv.dim()),
                 Tag::compound([
                     ("data", lp.common.lv.border.pack()),
-                    ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+                    ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
                 ]),
             )
         {
@@ -152,7 +152,7 @@ impl crate::game::ServerGame<'_> {
             &rel,
             Tag::compound([
                 ("data", board.pack()),
-                ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+                ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
             ]),
         ) {
             log::warn!("the scoreboard was not written: {e}");

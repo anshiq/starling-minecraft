@@ -12,7 +12,7 @@ use {
         nbt,
         nbt::{Limits, NamedTag, Tag},
     },
-    sunrise_world::{DATA_VERSION, compression::Compression},
+    sunrise_world::compression::Compression,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -620,7 +620,7 @@ impl GameRules {
             name: "".into(),
             tag: Tag::compound([
                 ("data", Tag::Compound(data)),
-                ("DataVersion", Tag::Int(DATA_VERSION)),
+                ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
             ]),
         }
     }

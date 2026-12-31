@@ -1,10 +1,10 @@
 use super::*;
 use std::sync::Arc;
 
-/// `LivingEntity.aiStep`'s freezing, through `freeze_tick`: powder snow builds a mob's frozen ticks towards the 140 that freeze it, and at 140 a tick that falls on the 40-tick damage interval hurts it by 1. A skeleton answers `canFreeze` false, so it takes neither, and so does the stray (by tag), while the bogged, parched, wither skeleton and a zombie freeze.
+/// `LivingEntity.aiStep`'s freezing, through `freeze_tick`: powder snow builds a mob's frozen ticks towards the 140 that freeze it, and at 140 a tick that falls on the 40-tick damage interval hurts it by 1. A skeleton answers `canFreeze` false, and in 26.4 the `#immune_to_freezing` tag holds every `#undead` mob (so the bogged, parched, wither skeleton, stray and zombie take neither), while a sulfur cube freezes.
 #[test]
 #[ignore = "daily"]
-fn a_skeleton_never_freezes() {
+fn undead_mobs_never_freeze() {
     crate::mobs::world::with_prepared_built_test_world(
         &[],
         |world, registry| {
@@ -53,18 +53,41 @@ fn a_skeleton_never_freezes() {
                 assert_eq!(frozen(skeleton, 0), (0, 0.0), "{skeleton}");
                 assert_eq!(frozen(skeleton, 140), (138, 0.0), "{skeleton} frozen");
             }
-            // The bogged, parched and wither skeleton extend AbstractSkeleton, not Skeleton, and freeze like a zombie.
-            for sibling in [
+            // `#minecraft:undead` is in `#minecraft:immune_to_freezing` in 26.4, so the other skeletons and the zombies thaw instead.
+            for undead in [
                 "minecraft:bogged",
                 "minecraft:parched",
                 "minecraft:wither_skeleton",
+                "minecraft:zombie",
             ] {
-                assert_eq!(frozen(sibling, 0), (1, 0.0), "{sibling}");
-                assert_eq!(frozen(sibling, 139), (140, 1.0), "{sibling} frozen");
+                assert_eq!(frozen(undead, 0), (0, 0.0), "{undead}");
+                assert_eq!(frozen(undead, 139), (137, 0.0), "{undead} frozen");
             }
-            // A zombie in the same block freezes, and at 140 takes the 1.
-            assert_eq!(frozen("minecraft:zombie", 139), (140, 1.0));
-            // SulfurCube.canFreeze: a cube carrying a block in its body does not freeze; without one it freezes and takes the 1 like a zombie.
+            // FreezingMobEffect: out of powder snow it adds one frozen tick a tick, holds the thaw, and a fully frozen hit is 1.5.
+            let pig = |effect: bool| {
+                let kind = Arc::new(types.types["minecraft:pig"].clone());
+                let mut m = Mob::new(kind, 0.0);
+                let mut base = crate::mobs::living::test_base(&m, 1, Vec3::new(10.5, 64.0, 10.5));
+                let mut synced = MobSyncedWork::for_mob(&m, None);
+                synced.set_ticks_frozen(139);
+                if effect {
+                    m.add_effect(&mut synced, "minecraft:freezing", 100, 0);
+                }
+                base.tick_count = 40;
+                let start = synced.health();
+                super::base_tick::freeze_tick(
+                    &mut m,
+                    &mut base,
+                    &mut synced,
+                    w,
+                    &mut crate::health::TestLevel::new(0).level(),
+                    &mut Vec::new(),
+                );
+                (synced.ticks_frozen(), start - synced.health())
+            };
+            assert_eq!(pig(false), (137, 0.0));
+            assert_eq!(pig(true), (140, 1.5));
+            // SulfurCube.canFreeze: a cube carrying a block in its body does not freeze; without one it freezes and takes the 1.
             assert_eq!(
                 frozen_with("minecraft:sulfur_cube", 0, Some("minecraft:stone")),
                 (0, 0.0)

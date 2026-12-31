@@ -84,7 +84,19 @@ impl crate::game::ClientGame<'_> {
                 return Ok(true);
             } else if !creative
                 && (self.merchant_key(lp, raw)
-                    || (chat && self.recipe_focus_search(lp))
+                    || (chat && self.recipe_focus_search(lp) && {
+                        // The search box is the keyboard's field target too (26.4):
+                        // Tab goes on from it, and Space or Enter type into it
+                        // instead of pressing the recipe the focus was left on.
+                        if let Some(field) = self
+                            .recipe_book_targets(lp)
+                            .into_iter()
+                            .find(|t| t.kind == sunrise_client::widgets::Kind::Field)
+                        {
+                            self.client.menu_focus.focus = Some(field);
+                        }
+                        true
+                    })
                     || self.recipe_book_key(lp, raw))
             {
                 return Ok(true);

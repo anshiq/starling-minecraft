@@ -587,7 +587,7 @@ impl MapData {
         }
         Tag::compound([
             ("data", Tag::compound(data)),
-            ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+            ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
         ])
     }
     pub fn from_nbt(tag: &Tag) -> Option<Self> {

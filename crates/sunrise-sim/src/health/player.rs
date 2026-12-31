@@ -508,17 +508,33 @@ pub struct Blocking {
     pub pierce: bool,
     /// Angle between the head's view and the source position (pi without one).
     pub angle: f64,
+    /// `DamageSource.getWeaponItem` is present and in
+    /// `#minecraft:knocks_back_players_even_with_zero_damage`.
+    pub weapon_knocks_back_even_with_zero_damage: bool,
 }
 impl Blocking {
-    /// `BlocksAttacks.resolveBlockedDamage`: what the item stops of `damage`,
-    /// nothing for a source it bypasses or an arrow that pierces it.
-    pub fn blocked(&self, damage: f32) -> f32 {
-        if damage <= 0.0 || self.bypassed || self.pierce {
-            return 0.0;
+    /// `LivingEntity.applyItemBlocking`'s blocking inputs, without the item
+    /// wear it also does: `Some(blocked)` when the item stops something of
+    /// `damage`, `None` for a source it bypasses, an arrow that pierces it,
+    /// or (at 0 damage, unless the weapon is in
+    /// `#knocks_back_players_even_with_zero_damage`) a hit it never reaches.
+    pub fn blocked(&self, damage: f32) -> Option<f32> {
+        if self.bypassed || self.pierce {
+            return None;
+        }
+        if damage <= 0.0 {
+            if !self.weapon_knocks_back_even_with_zero_damage {
+                return None;
+            }
+            return self
+                .rules
+                .resolve(&mut MatchedSets, 1.0, self.angle)
+                .unwrap_or(None)
+                .map(|_| 0.0);
         }
         self.rules
             .resolve(&mut MatchedSets, damage, self.angle)
-            .unwrap_or(0.0)
+            .unwrap_or(None)
     }
 }
 /// How many hurts `PlayerMotion::hurt_log` keeps.

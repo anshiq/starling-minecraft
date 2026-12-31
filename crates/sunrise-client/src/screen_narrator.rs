@@ -358,8 +358,17 @@ fn narrate(
             );
         }
         What::Text { message } => out.add(ElementType::Title, message.clone()),
-        What::Recipe { item, more } => {
+        What::Recipe { item, more, grid } => {
             out.add(ElementType::Title, ctx.tr("narration.recipe", &[item]));
+            if let Some((column, row)) = grid {
+                out.add(
+                    ElementType::Position,
+                    ctx.tr(
+                        "narration.recipe.grid_position",
+                        &[&num(*column), &num(*row)],
+                    ),
+                );
+            }
             let mut lines = vec![ctx.tr("narration.button.usage.hovered", &[])];
             if *more {
                 lines.push(ctx.tr("narration.recipe.usage.more", &[]));
@@ -1353,7 +1362,7 @@ mod tests {
                     0,
                 ),
                 in_book(
-                    Narratable::recipe("Torch", true, [76.0, 71.0, 25.0, 25.0]),
+                    Narratable::recipe("Torch", true, [76.0, 71.0, 25.0, 25.0]).recipe_grid(2, 1),
                     1,
                 ),
                 in_book(
@@ -1385,7 +1394,7 @@ mod tests {
         assert_eq!(
             h.draw_with(3751, &screen, &items(true, false), Some("Torch")),
             [
-                "narration.recipe(Torch). narration.button.usage.hovered. narration.recipe.usage.more"
+                "narration.recipe(Torch). narration.recipe.grid_position(2, 1). narration.button.usage.hovered. narration.recipe.usage.more"
             ]
         );
         // The filter reads its tooltip.

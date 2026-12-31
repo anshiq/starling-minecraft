@@ -397,23 +397,25 @@ pub fn dismount_location(w: &MobWorld, vehicle: &Seen, width: f32, height: f32) 
 
 /// Ranged riders keep this far from their target instead of closing in.
 const RANGED_DISTANCE: f64 = 8.0;
-const RANGED_RIDERS: [Species; 7] = [
+const RANGED_RIDERS: [Species; 8] = [
     Species::Skeleton,
     Species::Stray,
     Species::Bogged,
     Species::Parched,
+    Species::Frostbite,
     Species::Pillager,
     Species::Witch,
     Species::Piglin,
 ];
 /// `AbstractSkeleton.rideTick` and `Drowned.rideTick` copy the vehicle's body.
-const BODY_COPYING_RIDERS: [Species; 6] = [
+const BODY_COPYING_RIDERS: [Species; 7] = [
     Species::Skeleton,
     Species::Stray,
     Species::Bogged,
     Species::Parched,
     Species::WitherSkeleton,
     Species::Drowned,
+    Species::Frostbite,
 ];
 /// The `Mob`s that are not `PathfinderMob`s (the ender dragon is no `Mob` here).
 const NON_PATHFINDERS: [Species; 3] = [Species::Bat, Species::Ghast, Species::Phantom];
@@ -1549,7 +1551,8 @@ mod tests {
         assert_eq!(bits(rotated(behind, 0.0)), bits([0.0, 2.2625, -0.0625]));
         // Facing west (yaw 90), behind is to the east.
         assert_eq!(bits(rotated(behind, 90.0)), bits([0.0625, 2.2625, 0.0]));
-        // A point the double-precision turn moved by a few bits.
+        // A point at a non-cardinal yaw: 26.4's table lookup rounds to the
+        // nearest entry and negates for a negative angle.
         let point = [
             f64::from_bits(0xbff2_ffd6_a376_26f4),
             f64::from_bits(0x400f_4e32_6c3a_85f4),
@@ -1558,9 +1561,9 @@ mod tests {
         assert_eq!(
             bits(rotated(point, f32::from_bits(0x4377_00d0))),
             [
-                0xc000_68df_242c_bc71,
+                0xc000_694b_b3fe_9420,
                 0x400f_4e32_6c3a_85f4,
-                0x4001_4917_8633_8cb8
+                0x4001_48b0_698d_b6b6
             ]
         );
     }

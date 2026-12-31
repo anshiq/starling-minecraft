@@ -1553,7 +1553,7 @@ mod tests {
         use std::os::unix::fs::symlink;
         let base = std::env::temp_dir().join(format!("sunrise-pack-links-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}"#;
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         let pack = |dir: &Path| {
             fs::create_dir_all(dir.join("assets/deep")).unwrap();
             fs::write(dir.join("pack.mcmeta"), meta).unwrap();
@@ -1661,7 +1661,7 @@ mod tests {
 
     #[test]
     fn a_comment_after_the_metadata_does_not_hide_a_pack() {
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}
 // Signed by the pack's author"#;
         assert!(parse_meta(meta).is_some());
         assert!(parse_meta(b"not json").is_none());
@@ -1672,7 +1672,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sunrise-bom-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut meta = b"\xEF\xBB\xBF".to_vec();
-        meta.extend_from_slice(br#"{"pack":{"description":"d","pack_format":97}}"#);
+        meta.extend_from_slice(br#"{"pack":{"description":"d","pack_format":104}}"#);
         fs::write(dir.join("pack.mcmeta"), &meta).unwrap();
         assert!(read_meta(&Source::Dir(dir.clone())).is_some());
         // Without a BOM the same JSON still reads; other leading bytes still fail.
@@ -1694,56 +1694,56 @@ mod tests {
         let check = |s: &str| validate_pack_range(&v(s), 64);
         // validate: both min_format and max_format, or neither.
         assert!(
-            check(r#"{"min_format":97}"#)
+            check(r#"{"min_format":104}"#)
                 .unwrap_err()
                 .contains("both min_format and max_format")
         );
-        assert!(check(r#"{"max_format":97}"#).is_err());
+        assert!(check(r#"{"max_format":104}"#).is_err());
         assert!(check("{}").unwrap_err().contains("missing format version"));
         // A pack_format alone: fine up to 64, not above.
         assert_eq!(check(r#"{"pack_format":34}"#), Ok(((34, 0), (34, 0))));
         assert!(
-            check(r#"{"pack_format":97}"#)
+            check(r#"{"pack_format":104}"#)
                 .unwrap_err()
                 .contains("newer than 64")
         );
         // validateNewFormat: min above max, the deprecated key above 64.
         assert!(
-            check(r#"{"min_format":98,"max_format":97}"#)
+            check(r#"{"min_format":105,"max_format":104}"#)
                 .unwrap_err()
                 .contains("greater than max_format")
         );
-        assert!(check(r#"{"min_format":[97,2],"max_format":[97,1]}"#).is_err());
+        assert!(check(r#"{"min_format":[104,2],"max_format":[104,1]}"#).is_err());
         assert!(
-            check(r#"{"min_format":97,"max_format":98,"supported_formats":[97,98]}"#)
+            check(r#"{"min_format":104,"max_format":105,"supported_formats":[104,105]}"#)
                 .unwrap_err()
                 .contains("deprecated")
         );
-        // A decimal reads as its whole part, in a list or alone: `[97.1]` is format 97 (a pack
-        // that meant `[97, 1]` still loads and counts as compatible).
+        // A decimal reads as its whole part, in a list or alone: `[104.1]` is format 104 (a pack
+        // that meant `[104, 1]` still loads and counts as compatible).
         assert_eq!(
-            check(r#"{"min_format":[97.1],"max_format":[97.1]}"#),
-            Ok(((97, 0), (97, i64::from(i32::MAX))))
+            check(r#"{"min_format":[104.1],"max_format":[104.1]}"#),
+            Ok(((104, 0), (104, i64::from(i32::MAX))))
         );
         assert_eq!(
-            check(r#"{"min_format":97.9,"max_format":98.5}"#),
-            Ok(((97, 0), (98, i64::from(i32::MAX))))
+            check(r#"{"min_format":104.9,"max_format":105.5}"#),
+            Ok(((104, 0), (105, i64::from(i32::MAX))))
         );
         assert_eq!(
-            check(r#"{"min_format":97,"max_format":98}"#),
-            Ok(((97, 0), (98, i64::from(i32::MAX))))
+            check(r#"{"min_format":104,"max_format":105}"#),
+            Ok(((104, 0), (105, i64::from(i32::MAX))))
         );
         assert_eq!(
-            check(r#"{"min_format":[97,0],"max_format":[97,1]}"#),
-            Ok(((97, 0), (97, 1)))
+            check(r#"{"min_format":[104,0],"max_format":[104,1]}"#),
+            Ok(((104, 0), (104, 1)))
         );
         // validatePackFormatForRange: a pack_format outside the range.
         assert!(
-            check(r#"{"min_format":97,"max_format":98,"pack_format":99}"#)
+            check(r#"{"min_format":104,"max_format":105,"pack_format":106}"#)
                 .unwrap_err()
-                .contains("declared main format is 99")
+                .contains("declared main format is 106")
         );
-        assert!(check(r#"{"min_format":97,"max_format":98,"pack_format":98}"#).is_ok());
+        assert!(check(r#"{"min_format":104,"max_format":105,"pack_format":105}"#).is_ok());
         // Below 65 the old fields are required and must agree.
         assert!(
             check(r#"{"min_format":34,"max_format":70}"#)
@@ -1813,12 +1813,12 @@ mod tests {
         assert!(check(r#"{"supported_formats":[60,34],"pack_format":40}"#).is_err());
         // A refused pack is of unknown format.
         assert_eq!(
-            compatibility(&v(r#"{"pack":{"pack_format":97}}"#)),
+            compatibility(&v(r#"{"pack":{"pack_format":104}}"#)),
             Compat::Unknown
         );
         assert_eq!(
             compatibility(&v(
-                r#"{"pack":{"min_format":97,"max_format":98,"pack_format":99}}"#
+                r#"{"pack":{"min_format":104,"max_format":105,"pack_format":106}}"#
             )),
             Compat::Unknown
         );
@@ -1827,13 +1827,13 @@ mod tests {
     fn compatibility_ranges() {
         let v = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
         assert!(compatible(&v(
-            r#"{"pack":{"min_format":97,"max_format":98}}"#
+            r#"{"pack":{"min_format":104,"max_format":105}}"#
         )));
         assert!(compatible(&v(
-            r#"{"pack":{"min_format":[97,0],"max_format":[97,1]}}"#
+            r#"{"pack":{"min_format":[104,0],"max_format":[104,1]}}"#
         )));
         assert!(!compatible(&v(
-            r#"{"pack":{"min_format":[97,2],"max_format":99}}"#
+            r#"{"pack":{"min_format":[104,2],"max_format":106}}"#
         )));
         assert!(!compatible(&v(r#"{"pack":{"pack_format":34}}"#)));
         assert_eq!(

@@ -651,7 +651,9 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         }
         destroyed
     }
-    /// `Block.spawnDestroyParticles`: fire spawns none, straw beds their own.
+    /// `Block.spawnDestroyParticles`: straw beds their own (2014), others the
+    /// generic break particles (2001). 26.4 dropped `BaseFireBlock`'s empty
+    /// override, so fire and soul fire take the generic ones too.
     pub(crate) fn destroy_particles(&mut self, pos: BlockPos, state: BlockStateId) {
         if let Some(id) = self.b.destroy_particle_event(state) {
             self.level_event(id, pos, state.0 as i32);

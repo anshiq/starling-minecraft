@@ -486,7 +486,7 @@ impl crate::game::ClientGame<'_> {
             self.send(
                 lp,
                 S::PlayerAction(play::PlayerAction {
-                    action: 8,
+                    action: 9,
                     pos: [0; 3],
                     direction: 0,
                     sequence: 0,

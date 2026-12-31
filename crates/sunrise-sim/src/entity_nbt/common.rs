@@ -87,21 +87,23 @@ pub fn flag(tag: &Tag, key: &str) -> bool {
 pub fn flag_or(tag: &Tag, key: &str, default: bool) -> bool {
     flag_value(tag.get(key), default)
 }
-/// [`flag_or`] for the value itself; NBT floats floor before int narrowing and the final byte keeps the low bits.
+/// [`flag_or`] for the value itself: `NumericTag.byteValue` (26.4), floats floor and saturate
+/// into the byte range, integral tags keep their low byte.
 pub fn flag_value(value: Option<&Tag>, default: bool) -> bool {
     value
-        .and_then(int_value)
-        .map_or(default, |value| value as i8 != 0)
+        .and_then(crate::nbt_path::byte_value)
+        .map_or(default, |value| value != 0)
 }
 /// `Entity.load`: `input.getShortOr("Fire", 0)` via vanilla's numeric tag short conversion.
 pub fn fire_ticks_from_nbt(tag: &Tag) -> i32 {
     short_value(tag.get("Fire"), 0)
 }
-/// `getShortOr(key, default)` for the value itself, through vanilla's numeric tag short conversion.
+/// `getShortOr(key, default)` for the value itself: `NumericTag.shortValue` (26.4), floats floor
+/// and saturate into the short range, integral tags keep their low bits.
 pub fn short_value(value: Option<&Tag>, default: i32) -> i32 {
     value
-        .and_then(int_value)
-        .map_or(default, |v| i32::from(v as i16))
+        .and_then(crate::nbt_path::short_value)
+        .map_or(default, i32::from)
 }
 
 /// `Entity.saveWithoutId`: write the movement flags and the flags retained

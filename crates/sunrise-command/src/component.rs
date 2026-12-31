@@ -698,7 +698,7 @@ fn action_event(t: &Tag, actions: &[(&str, Payload)]) -> R {
         return partial("Not a string");
     };
     let Some((_, payload)) = actions.iter().find(|(a, _)| *a == name) else {
-        return partial(format!("Unknown element name:{name}"));
+        return partial(format!("Unknown element name: {name}"));
     };
     payload(map, t)
 }

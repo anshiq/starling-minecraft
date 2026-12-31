@@ -104,19 +104,20 @@ impl Transport {
         );
     }
 
-    fn compression(self, client: &mut Connection) {
-        if matches!(self, Self::Tcp) {
-            let login::Clientbound::Compression(packet) = login_packet(client) else {
+    /// `SetupCompression`'s threshold: 26.4 applies it around the login acknowledgement.
+    fn compression(self, client: &mut Connection) -> Option<i32> {
+        matches!(self, Self::Tcp).then(|| {
+            let login::Clientbound::SetupCompression(packet) = login_packet(client) else {
                 panic!("expected login compression");
             };
-            client.set_compression(packet.threshold);
-        }
+            packet.threshold
+        })
     }
 
     fn configure(self, game: &ServerGame<'_>) -> Connection {
         let mut client = self.hello(game);
-        self.compression(&mut client);
-        configure(&mut client);
+        let threshold = self.compression(&mut client);
+        configure(&mut client, threshold);
         client
     }
 }
@@ -140,7 +141,7 @@ fn login_packet(client: &mut Connection) -> login::Clientbound {
     login::Clientbound::decode(id, &body).unwrap()
 }
 
-fn configure(client: &mut Connection) {
+fn configure(client: &mut Connection, threshold: Option<i32>) {
     assert!(matches!(
         login_packet(client),
         login::Clientbound::LoginFinished(_)
@@ -148,6 +149,10 @@ fn configure(client: &mut Connection) {
     client
         .send(&login::Serverbound::LoginAcknowledged(Empty).encode())
         .unwrap();
+    // The acknowledgement goes uncompressed; both directions compress after it.
+    if let Some(threshold) = threshold {
+        client.set_compression(threshold);
+    }
     loop {
         let (id, body) = client.recv().unwrap();
         match cfg::Clientbound::decode(id, &body).unwrap() {
@@ -260,7 +265,7 @@ fn duplicate_login_waits_for_gameplay_leave_on_tcp_and_pipe() {
                     drop(cancelled);
                 }
                 let mut replacement = transport.hello(game);
-                transport.compression(&mut replacement);
+                let threshold = transport.compression(&mut replacement);
                 stage(game, duplicate);
                 let old = if physical_close {
                     drop(old);
@@ -288,7 +293,7 @@ fn duplicate_login_waits_for_gameplay_leave_on_tcp_and_pipe() {
                 if let Some(mut old) = old {
                     play_disconnect(&mut old, DUPLICATE);
                 }
-                configure(&mut replacement);
+                configure(&mut replacement, threshold);
                 finish(game, &mut replacement);
                 turn(game, lp);
                 play_login(&mut replacement, if fail_save { 0 } else { 5 });

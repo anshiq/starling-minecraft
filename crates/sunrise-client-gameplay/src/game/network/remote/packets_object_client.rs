@@ -169,7 +169,7 @@ impl crate::game::ClientGame<'_> {
     ) {
         let path = match p.path {
             play::PositionPath::Linear(at) => Path::Linear(at),
-            play::PositionPath::Stepped(steps) => Path::Stepped(steps),
+            play::PositionPath::Stepped(steps, immediate) => Path::Stepped(steps, immediate),
         };
         let key = self.client.replicas.key_by_wire_i32(p.id);
         // handleEntityPositionSync: the position codec's base is set.
@@ -178,6 +178,10 @@ impl crate::game::ClientGame<'_> {
         {
             let [x, y, z] = path.end();
             pose.codec_base = Vec3::new(x, y, z);
+            // 26.4's position sync carries the head yaw: lerpHeadTo(yHeadRot, 3).
+            pose.head_step
+                .get_or_insert_with(HeadRotationStep::default)
+                .set_target(p.head_yaw, 3);
         }
         let authoritative = key.is_some_and(|key| {
             let source = self.live_fact_source(false);
@@ -346,6 +350,31 @@ impl crate::game::ClientGame<'_> {
         // The same packet for another entity: Entity.lerpMotion.
         self.remote_motion(lp, p.id, p.velocity);
         Ok(())
+    }
+    /// `C::AddEntityMotion`: `ClientPacketListener.handleAddEntityMotion`, the impulse added to an
+    /// entity's motion.
+    pub(in crate::game) fn apply_add_entity_motion_packet(
+        &mut self,
+        lp: &mut crate::game::ClientTurn,
+        p: play::AddEntityMotion,
+    ) {
+        if self
+            .client
+            .remote
+            .as_ref()
+            .is_some_and(|r| r.entity_id == p.id)
+        {
+            if let Some(pl) = lp.common.pl.player.as_mut() {
+                pl.velocity = Vec3::new(
+                    pl.velocity.x + p.impulse[0],
+                    pl.velocity.y + p.impulse[1],
+                    pl.velocity.z + p.impulse[2],
+                );
+            }
+            return;
+        }
+        // And to another entity's.
+        self.remote_add_motion(lp, p.id, p.impulse);
     }
     /// `C::SwingAnimation`: its arms of `apply_packet`, guard and order kept.
     pub(in crate::game) fn apply_swing_animation_packet(

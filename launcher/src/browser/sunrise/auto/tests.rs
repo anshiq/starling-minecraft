@@ -245,11 +245,7 @@ fn updates_holds_and_keeps_the_replaced_file_until_the_next_start() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-#[test]
-fn wasm_update_waits_for_the_player() {
-    let dir = scratch("auto-wasm");
-    let home = dir.join("home");
-    let old = ruby(&dir, "1.0.0", &["lamp"], &[]);
+fn wasm_ruby(dir: &Path, declarations: &str) -> PathBuf {
     // The smallest shared group member the package check accepts, as bytes: header, `dylink.0` with
     // memory info, one `() -> ()` type, three functions exported as `sunrise_layout`, `sunrise_in`
     // and `sunrise_hook`, and their empty bodies.
@@ -266,7 +262,7 @@ fn wasm_update_waits_for_the_player() {
         10, 10, 3, 2, 0, 0x0b, 2, 0, 0x0b, 2, 0, 0x0b,
     ];
     let manifest = format!(
-        "{MANIFEST}version = \"1.1.0\"\n[wasm]\nsha512 = \"{}\"\ntoolchain = \"1.99.1\"\nbuilt_with = \"test\"\n",
+        "{MANIFEST}version = \"1.1.0\"\n{declarations}\n[wasm]\nsha512 = \"{}\"\ntoolchain = \"1.99.1\"\nbuilt_with = \"test\"\n",
         sunrise_mod_package::manifest::sha512_of(module)
     );
     let new = dir.join("ruby-1.1.0.smod");
@@ -275,6 +271,40 @@ fn wasm_update_waits_for_the_player() {
         sunrise_mod_package::Package::write_files(&manifest, &[("mod.wasm", module)]).unwrap(),
     )
     .unwrap();
+    new
+}
+
+#[test]
+fn previous_game_wasm_must_not_declare_internals() {
+    let dir = scratch("previous-wasm");
+    let home = dir.join("home");
+    let install = |declarations| {
+        let file = wasm_ruby(&dir, declarations);
+        let index = index_of(&[("1.1.0", "26.3", &file)]);
+        let p = index.project("ruby").unwrap();
+        crate::browser::sunrise::install_version(
+            &index,
+            true,
+            p,
+            &p.versions[0],
+            &home,
+            &|_, _| {},
+        )
+    };
+    let error = install("[[internals]]\nkind='fn'\npath='game::helper'").unwrap_err();
+    assert!(error.contains("uses game internals"), "{error}");
+    assert!(installed::Installed::load(&home).entries.is_empty());
+    install("").unwrap();
+    assert_eq!(installed_ruby(&home).0, "1.1.0");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn wasm_update_waits_for_the_player() {
+    let dir = scratch("auto-wasm");
+    let home = dir.join("home");
+    let old = ruby(&dir, "1.0.0", &["lamp"], &[]);
+    let new = wasm_ruby(&dir, "");
     let first = index_of(&[("1.0.0", GAME, &old)]);
     let p = first.project("ruby").unwrap();
     install_version_guarded(

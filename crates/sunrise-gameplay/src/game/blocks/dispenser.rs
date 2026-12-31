@@ -29,8 +29,8 @@ pub(in crate::game) use sunrise_gameplay::dispense_rules::{
 };
 #[allow(unused_imports)]
 use sunrise_gameplay::dispense_rules::{
-    LAUNCH, block_box, data_value, mob_can_dispenser_equip, mob_can_use_slot, overlaps,
-    section_order, shrink, step, y_rot,
+    block_box, data_value, mob_can_dispenser_equip, mob_can_use_slot, overlaps, section_order,
+    shrink, step, y_rot,
 };
 #[allow(unused_imports)]
 use sunrise_gameplay_common::game::api_values::{TryIntoApi, TryIntoEnginePreservingCount};
@@ -77,25 +77,11 @@ pub fn mod_dispensed(
     Ok((stack, event))
 }
 
-thread_local! {
-    /// `OptionalDispenseItemBehavior.success` of the registered behaviours
-    /// that leave it unset on some paths (brush, TNT, honeycomb, chest).
-    /// Vanilla keeps one behaviour instance per item for the whole run, so
-    /// there the flag carries over from that item's previous dispense.
-    // LOOKUP
-    pub(in crate::game) static SUCCESS: std::cell::RefCell<sunrise_level::fast_hash::FxHashMap<&'static str, bool>> =
-        std::cell::RefCell::new(sunrise_level::fast_hash::FxHashMap::default());
-}
-pub(in crate::game) fn set_success(behaviour: &'static str, success: bool) {
-    SUCCESS.with(|s| s.borrow_mut().insert(behaviour, success));
-}
-/// The level event `OptionalDispenseItemBehavior.playSound` plays for the flag.
-pub(in crate::game) fn optional_event(behaviour: &'static str) -> i32 {
-    if SUCCESS.with(|s| s.borrow().get(behaviour).copied().unwrap_or(true)) {
-        CLICK
-    } else {
-        FAIL
-    }
+/// `TrapezoidFloat.sample`: two level-random floats, plateau-wide middle.
+fn trapezoid_float(r: &mut impl RandomSource, min: f32, max: f32, plateau: f32) -> f32 {
+    let range = max - min;
+    let half = (range - plateau) / 2.0;
+    min + r.next_float() * (range - half) + r.next_float() * half
 }
 
 /// Entities `getEntitiesOfClass(.., AABB(pos))` can find.
@@ -296,7 +282,12 @@ impl crate::game::ServerGame<'_> {
         facing: Direction,
         event: i32,
     ) {
-        self.dispenser_event(lp, event, pos, 0);
+        // 26.4's chain runner always plays the animation; a behaviour whose
+        // playSuccessSound is its own direct sound (projectiles, ignite, fill
+        // bottle) returns event 0 here, having already played it.
+        if event != 0 {
+            self.dispenser_event(lp, event, pos, 0);
+        }
         self.dispenser_event(lp, 2000, pos, data_value(facing));
     }
 
@@ -1118,15 +1109,17 @@ impl crate::game::ServerGame<'_> {
     ) -> Result<Dispensed> {
         let items = self.common.res.shared_items();
         let Some(data) = sunrise_sim::block_entity_item::item_entity_data(&stack, &items) else {
-            // Without effective ENTITY_DATA, DispenserBlock selects the ordinary drop.
-            return Ok((self.default_execute(lp, pos, facing, stack), CLICK));
+            // `TypedEntityData.getType` null (`[!entity_data]`): SpawnMobDispenseBehavior
+            // fails, the chain ends and the stack stays with the failure event.
+            return Ok((Some(stack), FAIL));
         };
+        // Disallowed in Peaceful, the stack stays too.
         if !self.common.spawn_egg_allowed(&data.kind) {
             return Ok((Some(stack), CLICK));
         }
         let front = offset(pos, facing);
         let Some(id) = self.spawn_mob_at(lp, &data.kind, front, facing != Direction::Up) else {
-            return Ok((Some(stack), CLICK));
+            return Ok((Some(stack), FAIL));
         };
         // EntityType.create: `finalizeSpawn` first, the egg's components after.
         let variants = world_variants!(self);
@@ -1185,25 +1178,18 @@ impl crate::game::ServerGame<'_> {
         let item = stack.item.to_string();
         let s = step(facing);
         let dir = [f64::from(s[0]), f64::from(s[1]), f64::from(s[2])];
-        // ProjectileItem.DispenseConfig per item: position, uncertainty, power, event.
-        let (at, uncertainty, power, event) = match item.as_str() {
+        // The 26.4 `shoot_projectile` registry entries: position scale/offset,
+        // uncertainty and power per item (ProjectileItem.DispenseConfig).
+        let (at, uncertainty, power) = match item.as_str() {
             "minecraft:firework_rocket" => (
                 Self::dispense_position(pos, facing, 0.500_009_999_999_747_4, [0.0; 3]),
                 1.0,
                 0.5,
-                1004,
             ),
-            "minecraft:fire_charge" => (
+            "minecraft:fire_charge" | "minecraft:wind_charge" => (
                 Self::dispense_position(pos, facing, 1.0, [0.0; 3]),
                 6.666_666_5,
                 1.0,
-                1018,
-            ),
-            "minecraft:wind_charge" => (
-                Self::dispense_position(pos, facing, 1.0, [0.0; 3]),
-                6.666_666_5,
-                1.0,
-                1051,
             ),
             "minecraft:experience_bottle"
             | "minecraft:splash_potion"
@@ -1211,17 +1197,46 @@ impl crate::game::ServerGame<'_> {
                 Self::dispense_position(pos, facing, 0.7, [0.0, 0.1, 0.0]),
                 3.0,
                 1.375,
-                LAUNCH,
             ),
             _ => (
                 Self::dispense_position(pos, facing, 0.7, [0.0, 0.1, 0.0]),
                 6.0,
                 1.1,
-                LAUNCH,
             ),
         };
         self.shoot_projectile_item(lp, at, dir, &stack, power, uncertainty);
-        (shrink(stack), event)
+        // `ShootProjectileDispenseBehavior.playSuccessSound`: the configured
+        // sound played directly (no level event) half a block out of the
+        // front, volume then pitch sampled from the level random.
+        let (sound, volume, pitch) = match item.as_str() {
+            "minecraft:firework_rocket" => ("minecraft:entity.firework_rocket.shoot", 1.0, 1.2),
+            "minecraft:fire_charge" => {
+                let r = lp.common.lv.world.random.get_mut();
+                (
+                    "minecraft:entity.blaze.shoot",
+                    2.0,
+                    trapezoid_float(r, 0.8, 1.2, 0.0),
+                )
+            }
+            "minecraft:wind_charge" => {
+                let r = lp.common.lv.world.random.get_mut();
+                let pitch = 0.333_333_34 + r.next_float() * (0.5 - 0.333_333_34);
+                ("minecraft:entity.wind_charge.throw", 0.5, pitch)
+            }
+            _ => ("minecraft:block.dispenser.launch", 1.0, 1.2),
+        };
+        let c = Self::center(pos);
+        self.server_play_sound(
+            sound,
+            [
+                c[0] + 0.5 * dir[0],
+                c[1] + 0.5 * dir[1],
+                c[2] + 0.5 * dir[2],
+            ],
+            volume,
+            pitch,
+        );
+        (shrink(stack), 0)
     }
 
     /// `ProjectileItem.asProjectile` and `Projectile.spawnProjectileUsingShoot`:
@@ -1304,6 +1319,7 @@ impl crate::game::ServerGame<'_> {
                     "minecraft:egg" | "minecraft:blue_egg" | "minecraft:brown_egg" => {
                         ProjectileKind::Egg
                     }
+                    "minecraft:ice_ball" => ProjectileKind::IceBall,
                     _ => ProjectileKind::Snowball,
                 };
                 let mut shot = Projectile::new(kind, at, None);
@@ -1340,6 +1356,13 @@ impl crate::game::ServerGame<'_> {
         // EntityType.create rolls a yaw from the level random before the stack config turns it.
         let _ = lp.common.lv.world.random.get_mut().next_float();
         self.install_dispensed_stand_before_stack_config(lp, front, foot, facing, &stack);
+        // `ArmorStandItem.playSound` after the spawn.
+        self.server_play_sound(
+            "minecraft:entity.armor_stand.place",
+            [foot.x, foot.y, foot.z],
+            0.75,
+            0.8,
+        );
         (shrink(stack), CLICK)
     }
 
@@ -1381,7 +1404,8 @@ impl crate::game::ServerGame<'_> {
         );
         self.lan_add_joined(lp, key);
     }
-    /// A tame donkey, mule or llama in front without a chest gets it.
+    /// `EquipChestBehavior`: a tame, alive, chestless chested horse in front
+    /// gets the chest, with its equip sound pitched by two level-random floats.
     pub(in crate::game::server_side) fn dispense_chest(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
@@ -1406,19 +1430,29 @@ impl crate::game::ServerGame<'_> {
                     .and_then(|species| species.chested())
                     .is_some_and(|chested| !chested)
             {
+                let sound = match m.species() {
+                    Species::Donkey => "minecraft:entity.donkey.chest",
+                    Species::Mule => "minecraft:entity.mule.chest",
+                    _ => "minecraft:entity.llama.chest",
+                };
                 self.with_mob_synced(lp, key, |w| {
                     if let Some(species) = w.species_mut() {
                         species.set_chested(true);
                     }
                 });
-                set_success("chest", true);
+                let r = lp.common.lv.world.random.get_mut();
+                let pitch = (r.next_float() - r.next_float()) * 0.2 + 1.0;
+                self.server_play_sound(
+                    sound,
+                    [f64::from(front.0), f64::from(front.1), f64::from(front.2)],
+                    1.0,
+                    pitch,
+                );
                 return (shrink(stack), CLICK);
             }
         }
-        (
-            self.default_execute(lp, pos, facing, stack),
-            optional_event("chest"),
-        )
+        // The chain's next behaviour is drop_item.
+        (self.default_execute(lp, pos, facing, stack), CLICK)
     }
     /// `BoatDispenseItemBehavior`.
     pub(in crate::game::server_side) fn dispense_boat(
@@ -1432,10 +1466,7 @@ impl crate::game::ServerGame<'_> {
             &stack.item,
             self.common.res.items(),
         ) else {
-            return (
-                self.dispense_default_in_level(lp, pos, facing, stack),
-                CLICK,
-            );
+            return (self.default_execute(lp, pos, facing, stack), CLICK);
         };
         let front = offset(pos, facing);
         let s = step(facing);
@@ -1455,10 +1486,7 @@ impl crate::game::ServerGame<'_> {
         {
             0.0
         } else {
-            return (
-                self.dispense_default_in_level(lp, pos, facing, stack),
-                CLICK,
-            );
+            return (self.default_execute(lp, pos, facing, stack), CLICK);
         };
         let at = Vec3::new(x, y + y_offset, z);
         let mut boat =
@@ -1497,10 +1525,7 @@ impl crate::game::ServerGame<'_> {
         stack: ItemStack,
     ) -> Dispensed {
         let Some(kind) = super::minecarts::CartKind::from_id(&stack.item) else {
-            return (
-                self.dispense_default_in_level(lp, pos, facing, stack),
-                CLICK,
-            );
+            return (self.default_execute(lp, pos, facing, stack), CLICK);
         };
         let s = step(facing);
         let c = Self::center(pos);
@@ -1514,17 +1539,11 @@ impl crate::game::ServerGame<'_> {
             if rail.shape.is_slope() { 0.6 } else { 0.1 }
         } else {
             if !self.common.res.facts().is_air(self.block_at(lp, front)) {
-                return (
-                    self.dispense_default_in_level(lp, pos, facing, stack),
-                    CLICK,
-                );
+                return (self.default_execute(lp, pos, facing, stack), CLICK);
             }
             let below = (front.0, front.1 - 1, front.2);
             let Some(rail) = self.rail(lp, None, below.0, below.1, below.2) else {
-                return (
-                    self.dispense_default_in_level(lp, pos, facing, stack),
-                    CLICK,
-                );
+                return (self.default_execute(lp, pos, facing, stack), CLICK);
             };
             if facing != Direction::Down && rail.shape.is_slope() {
                 -0.4
@@ -1582,6 +1601,27 @@ impl crate::game::ServerGame<'_> {
         self.server_process_level_events(lp)?;
         match picked {
             Some(filled) => {
+                // `BucketPickup.getPickupSound`, played at the front block.
+                let sound = match filled {
+                    "minecraft:water_bucket" => "minecraft:item.bucket.fill",
+                    "minecraft:lava_bucket" => "minecraft:item.bucket.fill_lava",
+                    "minecraft:powder_snow_bucket" => "minecraft:item.bucket.fill_powder_snow",
+                    other => sunrise_world::level::fluid_pickup_sound(
+                        sunrise_world::fluid::mod_fluid_of_bucket(other)
+                            .map_or(FluidKind::Water, FluidKind::Mod),
+                    )
+                    .unwrap_or("minecraft:item.bucket.fill"),
+                };
+                self.server_play_sound(
+                    sound,
+                    [
+                        f64::from(target.x),
+                        f64::from(target.y),
+                        f64::from(target.z),
+                    ],
+                    1.0,
+                    1.0,
+                );
                 self.post_block_game_event(
                     lp,
                     "minecraft:fluid_pickup",
@@ -1601,6 +1641,21 @@ impl crate::game::ServerGame<'_> {
 
     // ---- fire, bone meal and TNT ----
 
+    /// `IgniteDispenseBehavior.playSuccessSound`, via
+    /// `FlintAndSteelItem.playSound`: pitch from one level-random float.
+    fn flint_sound(&mut self, lp: &mut crate::game::server_side::ServerTurn, target: Pos) {
+        let pitch = lp.common.lv.world.random.get_mut().next_float() * 0.4 + 0.8;
+        self.server_play_sound(
+            "minecraft:item.flintandsteel.use",
+            [
+                f64::from(target.0),
+                f64::from(target.1),
+                f64::from(target.2),
+            ],
+            1.0,
+            pitch,
+        );
+    }
     pub(in crate::game::server_side) fn dispense_flint_and_steel(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
@@ -1611,8 +1666,11 @@ impl crate::game::ServerGame<'_> {
         let target = offset(pos, facing);
         let target_pos = Self::pos_of(target);
         let name = self.dispenser_block_name(lp, target);
-        let mut success = true;
-        // tryIgniteExplosiveEntities: the first sulfur cube that can explode is primed.
+        let mut success = false;
+        // tryIgniteExplosiveEntities: `canExplode` reads the cached
+        // `explosionData` (the adopted body's), and its result is
+        // `primeTime(false)`'s: with `tnt_explodes` off that is false and
+        // the ignite falls through to fire, canLight and priming TNT.
         let cube = self
             .targets_at(lp, target)
             .into_iter()
@@ -1620,36 +1678,44 @@ impl crate::game::ServerGame<'_> {
                 Target::Mob(key) => {
                     let m = lp.common.lv.bodies.mobs.get(key)?;
                     let synced = mob_synced_ref(&lp.common.lv.store, key)?;
-                    (m.species() == Species::SulfurCube
-                        && synced.alive()
-                        && !sulfur_cube::primed(m)
-                        && sulfur_cube::archetype(m).is_some_and(|a| a.explosion.is_some()))
-                    .then_some(key)
+                    if m.species() != Species::SulfurCube
+                        || !synced.alive()
+                        || sulfur_cube::primed(m)
+                    {
+                        return None;
+                    }
+                    // The cached `explosionData` when equipment changes were
+                    // collected; a body not yet collected has the live one's.
+                    sulfur_cube::adopted_explosion(m)
+                        .or_else(|| sulfur_cube::archetype(m).and_then(|a| a.explosion))
+                        .map(|e| (key, e.0))
                 }
                 _ => None,
             });
-        if let Some(key) = cube {
-            // primeTime(false): the fuse is lit only while TNT explodes; the
-            // ignition counts either way.
-            let lv = &mut lp.common.lv;
-            if self
+        if let Some((key, fuse)) = cube
+            && self
                 .common
                 .ui
                 .rules
                 .bool_at(sunrise_game_data::gamerules::vanilla::TNT_EXPLODES)
-                && let (Some(m), Some(mut base), Some(synced)) = (
-                    lv.bodies.mobs.get_mut(key),
-                    lv.store.base(key).copied(),
-                    mob_synced_ref(&lv.store, key),
-                )
-                && sulfur_cube::prime(m, &mut base, synced, false)
+        {
+            let lv = &mut lp.common.lv;
+            if let (Some(m), Some(mut base), Some(synced)) = (
+                lv.bodies.mobs.get_mut(key),
+                lv.store.base(key).copied(),
+                mob_synced_ref(&lv.store, key),
+            ) && sulfur_cube::prime_with_fuse(m, &mut base, synced, false, fuse)
             {
-                // primeTime's sound and PRIME_FUSE, which the priming queued.
+                // `primeTime` queued its primed sound and `PRIME_FUSE` in
+                // the cube's outbox; run them now, as the dispense lights
+                // the fuse. No second emission of either here.
                 let events = std::mem::take(&mut m.outbox);
                 self.commit_base(lp, key, &base);
                 self.handle_mob_events(lp, events)?;
+                let left = self.hurt_and_break(lp, stack, 1);
+                self.flint_sound(lp, target);
+                return Ok((left, 0));
             }
-            return Ok((self.hurt_and_break(lp, stack, 1), CLICK));
         }
         // getToolModifiedState(FIRESTARTER_LIGHT) on a hit at the target's centre, from the
         // dispenser's side, with no player, asked only where no fire can be placed.
@@ -1680,6 +1746,7 @@ impl crate::game::ServerGame<'_> {
                 None,
                 None,
             );
+            success = true;
         } else if let Some(lit) = self.fire_starter_lit(lp, &hit, &stack, false)? {
             self.level_set(lp, [target.0, target.1, target.2], lit)?;
             self.post_block_game_event(
@@ -1689,28 +1756,28 @@ impl crate::game::ServerGame<'_> {
                 None,
                 None,
             );
-        } else if &*name == "minecraft:tnt" {
-            if self
+            success = true;
+        } else if &*name == "minecraft:tnt"
+            && self
                 .common
                 .ui
                 .rules
                 .bool_at(sunrise_game_data::gamerules::vanilla::TNT_EXPLODES)
-                && self.tnt_prime_allowed(lp, target_pos)
-            {
-                self.spawn_primed_tnt(lp, target_pos, false, None, None);
-                self.with_level(lp, |b, level, ticks| {
-                    b.remove_block(level, ticks, target_pos, false)
-                });
-                self.server_process_level_events(lp)?;
-            } else {
-                success = false;
-            }
+            && self.tnt_prime_allowed(lp, target_pos)
+        {
+            self.spawn_primed_tnt(lp, target_pos, false, None, None);
+            self.with_level(lp, |b, level, ticks| {
+                b.remove_block(level, ticks, target_pos, false)
+            });
+            self.server_process_level_events(lp)?;
+            success = true;
         }
-        let event = if success { CLICK } else { FAIL };
         if success {
-            return Ok((self.hurt_and_break(lp, stack, 1), event));
+            let left = self.hurt_and_break(lp, stack, 1);
+            self.flint_sound(lp, target);
+            return Ok((left, 0));
         }
-        Ok((Some(stack), event))
+        Ok((Some(stack), FAIL))
     }
     pub(in crate::game::server_side) fn dispense_bone_meal(
         &mut self,
@@ -1910,6 +1977,22 @@ impl crate::game::ServerGame<'_> {
 
     // ---- bottles, glowstone, shears, brush, honeycomb ----
 
+    /// `FillBottleDispenseBehavior.playSuccessSound`: the fill sound half a
+    /// block out of the front, in place of the click.
+    fn bottle_fill_sound(&mut self, pos: Pos, facing: Direction) {
+        let s = step(facing);
+        let c = Self::center(pos);
+        self.server_play_sound(
+            "minecraft:item.bottle.fill",
+            [
+                c[0] + 0.5 * f64::from(s[0]),
+                c[1] + 0.5 * f64::from(s[1]),
+                c[2] + 0.5 * f64::from(s[2]),
+            ],
+            1.0,
+            1.0,
+        );
+    }
     pub(in crate::game::server_side) fn dispense_glass_bottle(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
@@ -1941,10 +2024,9 @@ impl crate::game::ServerGame<'_> {
                 None,
                 None,
             );
-            return Ok((
-                self.consume_with_remainder(lp, pos, facing, stack, bottle),
-                CLICK,
-            ));
+            let left = self.consume_with_remainder(lp, pos, facing, stack, bottle);
+            self.bottle_fill_sound(pos, facing);
+            return Ok((left, 0));
         }
         if self.water_at(lp, target) {
             let water = ItemStack::new("minecraft:potion", 1).with_potion("minecraft:water");
@@ -1955,12 +2037,12 @@ impl crate::game::ServerGame<'_> {
                 None,
                 None,
             );
-            return Ok((
-                self.consume_with_remainder(lp, pos, facing, stack, water),
-                CLICK,
-            ));
+            let left = self.consume_with_remainder(lp, pos, facing, stack, water);
+            self.bottle_fill_sound(pos, facing);
+            return Ok((left, 0));
         }
-        Ok((self.default_execute(lp, pos, facing, stack), FAIL))
+        // The chain's next behaviour is drop_item.
+        Ok((self.default_execute(lp, pos, facing, stack), CLICK))
     }
     pub(in crate::game::server_side) fn dispense_shears(
         &mut self,
@@ -2431,9 +2513,8 @@ impl crate::game::ServerGame<'_> {
             let who = sunrise_sim::mobs::Who::Mob(mob_id);
             let ctx = self.who_context(lp, Some(who), None);
             self.post_game_event(lp, "minecraft:entity_interact", [at.x, at.y, at.z], ctx);
-            return (self.hurt_and_break(lp, stack, 16), optional_event("brush"));
+            return (self.hurt_and_break(lp, stack, 16), CLICK);
         }
-        set_success("brush", false);
         (Some(stack), FAIL)
     }
     /// `EquipmentDispenseItemBehavior.dispenseEquipment`: the first living
@@ -2680,13 +2761,17 @@ impl crate::game::ServerGame<'_> {
         let state = self.block_at(lp, target);
         // HoneycombItem.getWaxed, as the player's honeycomb waxes.
         let Some(waxed) = self.common.honeycomb_waxed(state) else {
-            return Ok((
-                self.default_execute(lp, pos, facing, stack),
-                optional_event("honeycomb"),
-            ));
+            // The chain's next behaviour is drop_item.
+            return Ok((self.default_execute(lp, pos, facing, stack), CLICK));
         };
-        set_success("honeycomb", true);
         self.level_set(lp, [target.0, target.1, target.2], waxed)?;
+        self.post_block_game_event(
+            lp,
+            "minecraft:block_change",
+            [target.0, target.1, target.2],
+            None,
+            Some(waxed),
+        );
         lp.common
             .lv
             .level_events
@@ -2716,12 +2801,8 @@ impl crate::game::ServerGame<'_> {
         let water = stack.potion() == Some("minecraft:water");
         let name = self.dispenser_block_name(lp, target);
         if !water || !self.in_block_tag("minecraft:convertible_to_mud", &name) {
-            // The inner default behaviour dispenses, then the potion's own
-            // events play on top.
-            return Ok((
-                self.dispense_default_in_level(lp, pos, facing, stack),
-                CLICK,
-            ));
+            // The chain's next behaviour is drop_item.
+            return Ok((self.default_execute(lp, pos, facing, stack), CLICK));
         }
         // The server picks the splash positions with the level random.
         for _ in 0..5 {
@@ -2768,25 +2849,17 @@ impl crate::game::ServerGame<'_> {
         facing: Direction,
         stack: ItemStack,
     ) -> Dispensed {
-        if !self
-            .common
-            .ui
-            .rules
-            .bool_at(sunrise_game_data::gamerules::vanilla::TNT_EXPLODES)
-        {
-            set_success("tnt", false);
-            return (Some(stack), FAIL);
-        }
+        // The chain is equip-sulfur-cube before spawn-TNT: `tnt_explodes`
+        // gates only the priming (`tnt_prime_allowed` below), so a cube in
+        // front still swallows the block with the rule off.
         let front = offset(pos, facing);
         if self.sulfur_cube_swallow(lp, front, &stack) {
-            return (shrink(stack), optional_event("tnt"));
+            return (shrink(stack), CLICK);
         }
         let target = Self::pos_of(front);
         if !self.tnt_prime_allowed(lp, target) {
-            set_success("tnt", false);
             return (Some(stack), FAIL);
         }
-        set_success("tnt", true);
         // new PrimedTnt(level, x + 0.5, y, z + 0.5, null), its sound and ENTITY_PLACE.
         let rot =
             lp.common.lv.world.random.get_mut().next_double() * f64::from(std::f32::consts::TAU);
@@ -3169,7 +3242,9 @@ impl crate::game::ServerGame<'_> {
             let Some(m) = lp.common.lv.bodies.mobs.get(key) else {
                 continue;
             };
-            if m.is_baby() || m.extra.body_id() == Some(&*stack.item) {
+            // `SulfurCube.equipItem`: a baby or a primed cube declines, and
+            // so does one already carrying this item.
+            if m.is_baby() || sulfur_cube::primed(m) || m.extra.body_id() == Some(&*stack.item) {
                 continue;
             }
             let height = f64::from(m.height());

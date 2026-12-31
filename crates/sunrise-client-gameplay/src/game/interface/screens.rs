@@ -180,11 +180,15 @@ fn pause_buttons(
     v
 }
 
-/// The icon row: report bugs, feedback, friends, player reporting.
+/// The icon row (26.4 `PauseScreen.createPauseMenu`): friends, other
+/// players, report bugs, feedback.
 /// `FRIENDS_ICON` (vanilla's `CommonButtons.friends`) opens Sunrise's
-/// Play with Friends; the first two open their link through
-/// `ConfirmLinkScreen`; player reporting opens `SocialInteractionsScreen`.
-const FRIENDS_ICON: usize = 2;
+/// Play with Friends; report bugs and feedback open their link through
+/// `ConfirmLinkScreen`; other players opens `SocialInteractionsScreen`.
+const FRIENDS_ICON: usize = 0;
+/// The icons' action ids, in row order: friends, other players, report
+/// bugs, feedback.
+const ICON_IDS: [u8; 4] = [10, 15, 12, 13];
 /// `CommonLinks.SNAPSHOT_BUGS_FEEDBACK`, behind `PauseScreen.REPORT_BUGS`.
 const BUGS_LINK: &str = "https://aka.ms/snapshotbugs?ref=game";
 /// `CommonLinks.RELEASE_FEEDBACK` / `SNAPSHOT_FEEDBACK`, by `WorldVersion.stable()`.
@@ -197,25 +201,40 @@ fn feedback_link() -> &'static str {
 }
 /// `PauseScreen.createPauseMenu`'s icon tooltips (`SpriteIconButton.withTootip`).
 const ICON_LABELS: [&str; 4] = [
+    "gui.friends.open",
+    "menu.other_players",
     "menu.reportBugs",
     "menu.sendFeedback",
-    "gui.friends.open",
-    "menu.playerReporting",
 ];
-/// Whether an icon button is active: `reportBugsButton.active =
-/// !dataVersion().isSideSeries()` (26.3 is the `main` series), the feedback
-/// button always, friends when the friends list is shown.
-fn icon_active(icon: usize, friends: bool) -> bool {
+/// `PauseScreen.NO_OTHER_PLAYERS_TOOLTIP`.
+const NO_PLAYERS_TO_REPORT: &str = "menu.other_players.no_players";
+/// `PauseScreen.createPauseMenu`'s other players icon.
+const PLAYER_REPORTING: usize = 1;
+/// Whether an icon button is active: friends when the friends list is
+/// shown, other players only on a multiplayer server, `reportBugsButton.active =
+/// !dataVersion().isSideSeries()` (26.4 is the `main` series), and the
+/// feedback button always.
+fn icon_active(icon: usize, friends: bool, reporting: bool) -> bool {
     match icon {
-        0 | 1 | 3 => true,
         FRIENDS_ICON => friends,
+        PLAYER_REPORTING => reporting,
+        2 | 3 => true,
         _ => false,
     }
 }
-fn pause_icon_focus_ids(friends: bool) -> Vec<u8> {
-    (0..4)
-        .filter(|&i| icon_active(i, friends))
-        .map(|i| if i == FRIENDS_ICON { 10 } else { 12 + i as u8 })
+/// The icon's tooltip: `NO_OTHER_PLAYERS_TOOLTIP` while other players is
+/// inactive, the button's own label otherwise.
+fn icon_label(icon: usize, active: bool) -> &'static str {
+    if icon == PLAYER_REPORTING && !active {
+        NO_PLAYERS_TO_REPORT
+    } else {
+        ICON_LABELS[icon]
+    }
+}
+fn pause_icon_focus_ids(friends: bool, reporting: bool) -> Vec<u8> {
+    (0..ICON_IDS.len())
+        .filter(|&i| icon_active(i, friends, reporting))
+        .map(|i| ICON_IDS[i])
         .collect()
 }
 /// The pause menu's first id for the pages crates registered there: id `ADDED_PAGES + i` opens
@@ -237,10 +256,10 @@ fn pause_icons(
     let (x0, y0) = pause_grid(w, h, u8::from(links || additions) + rows.len() as u8);
     let (x0, y) = (x0 + 60.0, y0 + 98.0);
     [
-        (x0, y, "pause_menu/bug"),
-        (x0 + 24.0, y, "pause_menu/social_interactions"),
-        (x0 + 48.0, y, "friends/friends"),
-        (x0 + 72.0, y, "pause_menu/player_reporting"),
+        (x0, y, "friends/friends"),
+        (x0 + 24.0, y, "pause_menu/other_players"),
+        (x0 + 48.0, y, "pause_menu/bug"),
+        (x0 + 72.0, y, "pause_menu/feedback"),
     ]
 }
 /// DeathScreen.init: a hardcore player can only spectate.
@@ -333,6 +352,12 @@ impl crate::game::ClientGame<'_> {
     /// Singleplayer also has a connection, backed by the integrated server.
     pub(in crate::game::client_side) fn external_server(&self) -> bool {
         self.client.remote.is_some() && self.client.integrated.is_none()
+    }
+    /// `PauseScreen.createPauseMenu` (26.4): the other players icon is
+    /// inactive unless this is a multiplayer server
+    /// (`!minecraft.isMultiplayerServer()`), and says why on hover.
+    fn player_reporting_active(&self) -> bool {
+        self.external_server()
     }
     /// What `PauseScreen.init` reads and this screen can see change while it
     /// is open: the connection, a server's links, the custom-additions dialog
@@ -443,11 +468,13 @@ impl crate::game::ClientGame<'_> {
         for button in layout.buttons.iter().take(3) {
             draw_pause_button(batch, &mut tooltip, button);
         }
+        let reporting = self.player_reporting_active();
         for (i, &(x, y, sprite)) in layout.icons.iter().enumerate() {
-            let id = if i == FRIENDS_ICON { 10 } else { 12 + i as u8 };
-            let active = icon_active(i, friends);
+            let id = ICON_IDS[i];
+            let active = icon_active(i, friends, reporting);
             let is_focused = self.client.pause_focus == Some(id);
-            let hover = active && (ui::hovered(self.client.cursor, x, y, 20.0, 20.0) || is_focused);
+            let hovered = ui::hovered(self.client.cursor, x, y, 20.0, 20.0);
+            let hover = active && (hovered || is_focused);
             let rect = [x, y, 20.0, 20.0];
             let label = Text::translate(ICON_LABELS[i], &[]);
             let icon_key = widgets::EngineWidgetKey {
@@ -485,11 +512,15 @@ impl crate::game::ClientGame<'_> {
                     }
                 },
             );
-            if hover && !blocked && !widgets::active_tooltip_overridden(&icon_key) {
+            // A disabled widget still shows its tooltip in vanilla; the
+            // other players icon then says there are no other players.
+            let tooltip_shown =
+                (hovered && (active || i == PLAYER_REPORTING)) || (is_focused && active);
+            if tooltip_shown && !blocked && !widgets::active_tooltip_overridden(&icon_key) {
                 tooltip = Some(if i == FRIENDS_ICON {
                     Text::literal(super::friends::title())
                 } else {
-                    Text::translate(ICON_LABELS[i], &[])
+                    Text::translate(icon_label(i, active), &[])
                 });
             }
         }
@@ -536,8 +567,13 @@ impl crate::game::ClientGame<'_> {
             // ConfirmLinkScreen.confirmLink(this, CommonLinks...) on the pause screen.
             12 => self.confirm_trusted_link(lp, BUGS_LINK, Screen::Paused),
             13 => self.confirm_trusted_link(lp, feedback_link(), Screen::Paused),
-            // PauseScreen: `new SocialInteractionsScreen(this)`.
-            15 => self.open_social(lp, true),
+            // PauseScreen: `new SocialInteractionsScreen(this)`. A stale
+            // focus does not press it off a multiplayer server.
+            15 => {
+                if self.player_reporting_active() {
+                    self.open_social(lp, true);
+                }
+            }
             id @ ADDED_PAGES.. => {
                 let page = usize::from(id - ADDED_PAGES);
                 self.open_options_at(lp, false, sunrise_client::options_ui::Page::Added(page));
@@ -612,9 +648,10 @@ impl crate::game::ClientGame<'_> {
             })
             .map(|b| b.4)
             .or_else(|| {
-                // The report bugs, feedback and player reporting icons (ids 12, 13 and 15).
-                [0, 1, 3]
-                    .into_iter()
+                // The other players, report bugs and feedback icons (ids 15, 12 and 13).
+                let reporting = self.player_reporting_active();
+                (1..ICON_IDS.len())
+                    .filter(|&i| icon_active(i, false, reporting))
                     .find(|&i| {
                         let label = Text::translate(ICON_LABELS[i], &[]);
                         widgets::resolve_engine_input(
@@ -629,7 +666,7 @@ impl crate::game::ClientGame<'_> {
                             ui::hovered(self.client.cursor, rx, ry, rw, rh)
                         })
                     })
-                    .map(|i| 12 + i as u8)
+                    .map(|i| ICON_IDS[i])
             })
             .or_else(|| {
                 let label = Text::translate(ICON_LABELS[FRIENDS_ICON], &[]);
@@ -712,28 +749,29 @@ impl crate::game::ClientGame<'_> {
         let icons = layout.icons;
         let mut active_entries: Vec<(u8, i32)> = buttons.iter().map(|b| (b.0, b.2)).collect();
         let friends = self.friends_shown();
-        active_entries.extend(pause_icon_focus_ids(friends).into_iter().filter_map(|id| {
-            let idx = if id == 10 {
-                FRIENDS_ICON
-            } else {
-                usize::from(id - 12)
-            };
-            let label = Text::translate(ICON_LABELS[idx], &[]);
-            widgets::resolve_engine_input(
-                widgets::WidgetBucket::Button,
-                Some(&label),
-                None,
-                0,
-                [icons[idx].0, icons[idx].1, 20.0, 20.0],
-                icon_active(idx, friends),
-            )?;
-            let key = widgets::EngineWidgetKey {
-                key: widgets::stable_key_from_text(&label),
-                bucket: widgets::WidgetBucket::Button,
-                occurrence: 0,
-            };
-            Some((id, self.engine_tab_order_group(&key)))
-        }));
+        let reporting = self.player_reporting_active();
+        active_entries.extend(
+            pause_icon_focus_ids(friends, reporting)
+                .into_iter()
+                .filter_map(|id| {
+                    let idx = ICON_IDS.iter().position(|&icon| icon == id)?;
+                    let label = Text::translate(ICON_LABELS[idx], &[]);
+                    widgets::resolve_engine_input(
+                        widgets::WidgetBucket::Button,
+                        Some(&label),
+                        None,
+                        0,
+                        [icons[idx].0, icons[idx].1, 20.0, 20.0],
+                        icon_active(idx, friends, reporting),
+                    )?;
+                    let key = widgets::EngineWidgetKey {
+                        key: widgets::stable_key_from_text(&label),
+                        bucket: widgets::WidgetBucket::Button,
+                        occurrence: 0,
+                    };
+                    Some((id, self.engine_tab_order_group(&key)))
+                }),
+        );
         active_entries.sort_by_key(|&(_, group)| group);
         let active_ids: Vec<u8> = active_entries.into_iter().map(|(id, _)| id).collect();
         if active_ids.is_empty() {
@@ -779,8 +817,9 @@ impl crate::game::ClientGame<'_> {
                     .map(|&(id, [x, y, bw, _], _)| (id, x, y, bw))
                     .collect();
                 let friends = self.friends_shown();
+                let reporting = self.player_reporting_active();
                 for (i, &(x, y, _)) in icons.iter().enumerate() {
-                    let id = if i == FRIENDS_ICON { 10 } else { 12 + i as u8 };
+                    let id = ICON_IDS[i];
                     let label = Text::translate(ICON_LABELS[i], &[]);
                     if let Some([rx, ry, rw, _]) = widgets::resolve_engine_input(
                         widgets::WidgetBucket::Button,
@@ -788,7 +827,7 @@ impl crate::game::ClientGame<'_> {
                         None,
                         0,
                         [x, y, 20.0, 20.0],
-                        icon_active(i, friends),
+                        icon_active(i, friends, reporting),
                     ) {
                         rects.push((id, rx, ry, rw));
                     }
@@ -1347,17 +1386,34 @@ mod tests {
 
     #[test]
     fn pause_icons_report_bugs_and_feedback_are_active_like_vanilla() {
-        use super::{FRIENDS_ICON, icon_active};
-        // PauseScreen.createPauseMenu: the bug and feedback buttons are live,
-        // friends follows its list, player reporting opens the social screen.
-        assert!(icon_active(0, false) && icon_active(1, false) && icon_active(3, false));
-        assert!(icon_active(FRIENDS_ICON, true) && !icon_active(FRIENDS_ICON, false));
+        use super::{FRIENDS_ICON, PLAYER_REPORTING, icon_active};
+        // PauseScreen.createPauseMenu (26.4): the row is friends, other
+        // players, report bugs, feedback; bugs and feedback are live,
+        // friends follows its list, other players follows the server kind.
+        assert!(icon_active(2, false, false) && icon_active(3, false, false));
+        assert!(icon_active(FRIENDS_ICON, true, false) && !icon_active(FRIENDS_ICON, false, false));
+        assert!(icon_active(PLAYER_REPORTING, false, true));
+        assert!(!icon_active(PLAYER_REPORTING, true, false));
     }
 
     #[test]
     fn pause_keyboard_focus_includes_the_active_icon_buttons() {
-        assert_eq!(pause_icon_focus_ids(false), [12, 13, 15]);
-        assert_eq!(pause_icon_focus_ids(true), [12, 13, 10, 15]);
+        assert_eq!(pause_icon_focus_ids(false, true), [15, 12, 13]);
+        assert_eq!(pause_icon_focus_ids(true, true), [10, 15, 12, 13]);
+        assert_eq!(pause_icon_focus_ids(true, false), [10, 12, 13]);
+    }
+
+    /// `PauseScreen.createPauseMenu` (26.4): other players is inactive
+    /// unless this is a multiplayer server, and its tooltip then says
+    /// `menu.other_players.no_players`.
+    #[test]
+    fn other_players_tooltip_names_the_inactive_reason() {
+        use super::{PLAYER_REPORTING, icon_label};
+        assert_eq!(
+            icon_label(PLAYER_REPORTING, false),
+            "menu.other_players.no_players"
+        );
+        assert_eq!(icon_label(PLAYER_REPORTING, true), "menu.other_players");
     }
 
     #[test]

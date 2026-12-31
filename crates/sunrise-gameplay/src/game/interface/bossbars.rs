@@ -128,7 +128,7 @@ impl crate::game::ServerGame<'_> {
             &rel,
             Tag::compound([
                 ("data", self.server.bosses.bars.pack()),
-                ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+                ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
             ]),
         ) {
             log::warn!("boss bars were not written: {e}");

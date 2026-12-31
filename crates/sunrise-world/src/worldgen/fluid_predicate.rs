@@ -100,14 +100,11 @@ impl crate::holder_set::HolderLookup for FluidPredicateBindings {
         Ok(FluidSet::every().indices())
     }
     fn entry_keys(&self) -> Option<Result<Vec<String>, String>> {
-        // Vanilla registration order followed by each mod fluid's source and flowing ids.
-        let mut keys: Vec<String> = vec![
-            "minecraft:empty".into(),
-            "minecraft:flowing_water".into(),
-            "minecraft:water".into(),
-            "minecraft:flowing_lava".into(),
-            "minecraft:lava".into(),
-        ];
+        // Vanilla 26.4 registration order (no flowing elements) followed by each mod fluid's
+        // source and flowing ids.
+        let mut keys: Vec<String> = FluidKind::REGISTRY
+            .map(|kind| kind.name().to_owned())
+            .into();
         for (_, fluid) in crate::fluid::mod_fluids() {
             keys.push(fluid.id.clone());
             keys.push(fluid.flowing_id.clone());
@@ -123,7 +120,10 @@ impl crate::holder_set::HolderLookup for FluidPredicateBindings {
     }
 }
 fn fluid(name: &str) -> Result<FluidKind, DecodeError> {
+    // 26.4's fluid registry has no flowing_water or flowing_lava elements, so
+    // naming one is a missing-element decode error, not the merged fluid.
     FluidKind::from_name(&identifier(name)?)
+        .filter(|kind| !matches!(kind, FluidKind::FlowingWater | FluidKind::FlowingLava))
         .ok_or_else(|| DecodeError::Registry(format!("unknown fluid {name}")))
 }
 
@@ -222,7 +222,6 @@ mod tests {
                 "minecraft:water".to_owned(),
                 vec![
                     "minecraft:water".to_owned(),
-                    "minecraft:flowing_water".to_owned(),
                     "test:creosote_7383".to_owned(),
                 ],
             ),
@@ -387,16 +386,10 @@ mod tests {
         .unwrap();
         let observed = bindings.entry_keys().unwrap().unwrap();
         assert_eq!(
-            &observed[..5],
-            [
-                "minecraft:empty",
-                "minecraft:flowing_water",
-                "minecraft:water",
-                "minecraft:flowing_lava",
-                "minecraft:lava",
-            ]
+            &observed[..3],
+            ["minecraft:empty", "minecraft:water", "minecraft:lava"]
         );
-        let mod_tail = &observed[5..];
+        let mod_tail = &observed[3..];
         assert_eq!(mod_tail.len() % 2, 0);
         let pair_pos = mod_tail.as_chunks::<2>().0.iter().position(|pair| {
             pair[0] == "test:order_probe_7383" && pair[1] == "test:flowing_order_probe_7383"

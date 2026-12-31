@@ -15,7 +15,7 @@ use super::{
         GlobalFluidPicker, NoiseBasedAquifer, PipelineAquifer, RegistryAquiferBlockStates,
     },
     biome::BiomeId,
-    biome_chunk::{BiomeChunk, BiomeRegion},
+    biome_chunk::{BiomeChunk, BiomeRegion, BlockBiomeChunk, bake_block_biomes},
     biome_chunks::BiomeChunks,
     biome_source::{
         BiomeSourceCatalog, BiomeSourceDefinition, ResolvedBiomeSource, regions::RegionLayout,
@@ -32,7 +32,10 @@ use super::{
         MaterialRule, MaterialRuleError, MaterialRuleLibrary, MaterialSurfaceQueries,
     },
     material_extensions::{ExtensionBlocks, ExtensionNoises, MaterialExtensions},
-    material_stage::{SurfaceInputs, TopMaterialInputs, build_surface_shared},
+    material_stage::{
+        FusedTerrainInputs, SurfaceInputs, TopMaterialInputs, build_surface_shared,
+        build_terrain_fused,
+    },
     material_surface::{ClayBandBlocks, MaterialSurface},
     overrides::{self, WorldgenOverrides},
     router::{NoiseRouter, RouterField, RouterSamplers},
@@ -264,6 +267,7 @@ pub struct ProtoChunk {
     pub terrain: TerrainChunk<'static, GenBlockStates>,
     /// Shared with the biome cache and the regions that read it; never written.
     biomes: Arc<BiomeChunk<BiomeId>>,
+    baked_biomes: Arc<BlockBiomeChunk<BiomeId>>,
     data: Arc<GeneratorData>,
     decorated: bool,
     /// Block-entity data placed by structures and template features, in
@@ -293,7 +297,7 @@ impl ProtoChunk {
             heightmaps,
             other,
             // Shared biomes count in full for every proto and cache holding them.
-            self.biomes.heap_bytes(),
+            self.biomes.heap_bytes() + self.baked_biomes.heap_bytes(),
             std::mem::size_of::<Self>()
                 + self.block_entities.capacity()
                     * std::mem::size_of::<([i32; 3], sunrise_core::nbt::Compound)>()
@@ -329,6 +333,26 @@ impl ProtoChunk {
     /// The biomes, shared rather than copied.
     pub fn biomes_arc(&self) -> Arc<BiomeChunk<BiomeId>> {
         self.biomes.clone()
+    }
+    pub fn noise_biome_sections(&self) -> impl Iterator<Item = &[BiomeId; 64]> {
+        (0..).map_while(|index| self.biomes.section(index))
+    }
+    pub fn replace_noise_biomes(&mut self, sections: Vec<[BiomeId; 64]>) {
+        let mut replacement = BiomeChunk::new(
+            self.position(),
+            self.biomes.quart_range().0 * 4,
+            self.terrain.height(),
+            BiomeId(0),
+        )
+        .expect("existing biome bounds");
+        for (index, values) in sections.into_iter().enumerate() {
+            replacement.set_section(index, values);
+        }
+        self.biomes = Arc::new(replacement);
+    }
+    /// The block biomes 26.4's `CachedChunkBiomeResolver` bakes from the noise biomes.
+    pub fn baked_biomes(&self) -> &BlockBiomeChunk<BiomeId> {
+        &self.baked_biomes
     }
     pub fn data(&self) -> &Arc<GeneratorData> {
         &self.data
@@ -942,6 +966,22 @@ where
         }
         false
     }
+    /// 26.4's `CachedChunkBiomeResolver`: the chunk's block biomes, zoomed from
+    /// the noise biomes of the region around it.
+    fn bake_biomes(
+        &self,
+        pos: ChunkPos,
+        region: &BiomeRegion<BiomeId>,
+    ) -> Result<BlockBiomeChunk<BiomeId>, GeneratorError> {
+        bake_block_biomes(
+            pos,
+            self.settings.level_min_y,
+            self.settings.level_height,
+            obfuscate_seed(self.seed),
+            |quart| region.noise_biome(quart).map_or(BiomeId(0), |id| *id),
+        )
+        .map_err(stage("biomes"))
+    }
     fn generate_with_context(
         &self,
         worker: &mut WorkerState,
@@ -957,7 +997,18 @@ where
         );
         let mut clock = std::time::Instant::now();
         if stop_at == ProtoStage::Biomes {
-            let center = self.biome_chunk(worker, pos)?;
+            // The block biomes zoom across the chunk's edges, so they read the
+            // noise biomes of its eight neighbours too.
+            let around = |i: i32| {
+                ChunkPos::new(pos.x.wrapping_add(i % 3 - 1), pos.z.wrapping_add(i / 3 - 1))
+            };
+            let neighbors = (0..9)
+                .map(|i| self.biome_chunk(worker, around(i)))
+                .collect::<Result<Vec<_>, _>>()?;
+            let center = neighbors[4].clone();
+            let region = BiomeRegion::from_shared(neighbors, obfuscate_seed(self.seed))
+                .map_err(stage("biomes"))?;
+            let baked_biomes = Arc::new(self.bake_biomes(pos, &region)?);
             worker.timings.biomes += lap(&mut clock);
             let mut chunk = TerrainChunk::new(
                 pos,
@@ -967,10 +1018,12 @@ where
                 data.states.clone(),
             )
             .map_err(stage("biomes"))?;
+            chunk.update_retro_gen_status(PreLightChunkStage::Biomes.status());
             chunk.set_generation_stage(PreLightChunkStage::Biomes);
             return Ok(ProtoChunk {
                 terrain: chunk,
                 biomes: center,
+                baked_biomes,
                 data: data.clone(),
                 decorated: false,
                 block_entities: Vec::new(),
@@ -1043,6 +1096,7 @@ where
         let biomes = BiomeRegion::from_shared(neighbors, obfuscate_seed(self.seed))
             .map_err(stage("biomes"))?;
         let possible = possible.map(|id| data.biome_name(id).to_owned()).collect();
+        let baked_biomes = Arc::new(self.bake_biomes(pos, &biomes)?);
         worker.timings.biomes += lap(&mut clock);
         let mut chunk = TerrainChunk::new(
             pos,
@@ -1052,6 +1106,7 @@ where
             data.states.clone(),
         )
         .map_err(stage("noise"))?;
+        chunk.update_retro_gen_status(PreLightChunkStage::Biomes.status());
         chunk.set_generation_stage(PreLightChunkStage::Biomes);
         let (references, own_starts) = match &self.structures {
             Some(structures) => {
@@ -1090,20 +1145,26 @@ where
                     }
                 }
             }
+            // As for the noise fill below: vanilla's terrain post-step
+            // (ChunkStatusTasks.buildTerrain) primes the final maps and copies
+            // WORLD_SURFACE/OCEAN_FLOOR onto the `*_WG` ones, freezing them over the
+            // finished layers for decoration.
             chunk
                 .prime_heightmaps(&[
-                    HeightmapType::WorldSurfaceWg,
-                    HeightmapType::OceanFloorWg,
                     HeightmapType::MotionBlocking,
                     HeightmapType::MotionBlockingNoLeaves,
                     HeightmapType::OceanFloor,
                     HeightmapType::WorldSurface,
+                    HeightmapType::OceanFloorWg,
+                    HeightmapType::WorldSurfaceWg,
                 ])
                 .map_err(stage("heightmaps"))?;
+            chunk.update_retro_gen_status(PreLightChunkStage::Terrain.status());
             chunk.set_generation_stage(PreLightChunkStage::Terrain);
             return Ok(ProtoChunk {
                 terrain: chunk,
                 biomes: center,
+                baked_biomes: baked_biomes.clone(),
                 data: data.clone(),
                 decorated: false,
                 block_entities: Vec::new(),
@@ -1191,55 +1252,7 @@ where
             context.set_lattice(lattice);
             // Masking off structures in WorldOptions does not change the terrain's range.
             let mut block_entities = Vec::new();
-            let filled = match &self.mod_terrain {
-                Some(terrain) => terrain.fill(
-                    &mut chunk,
-                    &mut block_entities,
-                    data.registry,
-                    self.seed,
-                    [
-                        min,
-                        height,
-                        self.settings.level_min_y,
-                        self.settings.level_min_y + self.settings.level_height,
-                    ],
-                ),
-                None => fill_noise_with_scratch(
-                    &mut chunk,
-                    volume,
-                    self.router.get(RouterField::FinalDensity).as_ref(),
-                    context,
-                    &mut aquifer,
-                    self.settings.default_block,
-                    &mut worker.fill_densities,
-                ),
-            };
-            context.clear_lattice();
-            filled.map_err(stage("noise"))?;
             let generation = self.generation();
-            worker.timings.noise += lap(&mut clock);
-            if stop_at == ProtoStage::Noise {
-                chunk
-                    .prime_heightmaps(&[
-                        HeightmapType::MotionBlocking,
-                        HeightmapType::MotionBlockingNoLeaves,
-                        HeightmapType::OceanFloor,
-                        HeightmapType::WorldSurface,
-                    ])
-                    .map_err(stage("heightmaps"))?;
-                return Ok(ProtoChunk {
-                    terrain: chunk,
-                    biomes: center,
-                    data: data.clone(),
-                    decorated: false,
-                    block_entities: std::mem::take(&mut block_entities),
-                    structure_starts: references,
-                    own_starts,
-                    entities: Vec::new(),
-                    saved_root: Default::default(),
-                    full: false,
-                });
-            }
             // The surface rule, compiled by this worker's first chunk.
             let mut shared = worker
                 .surface_rule
@@ -1247,12 +1260,41 @@ where
                 .and_then(|cache| cache.downcast::<CompiledSurfaceRule<R>>().ok())
                 .map(|cache| *cache);
             let stages = self.mod_terrain.as_ref().map(|terrain| terrain.stages);
-            if stages.is_none_or(|stages| stages.surface) && !self.identity_end_surface(pos) {
-                build_surface_shared(
+            let carvers = &data.biome_carvers;
+            let mut mask = worker.carving_mask.take();
+            if self.mod_terrain.is_none()
+                && !self.identity_end_surface(pos)
+                && stop_at == ProtoStage::Carvers
+            {
+                // Vanilla 26.4 `buildTerrain`: the carving mask is generated
+                // before `ChunkTerrainBuilder.fillChunk`'s fused per-column
+                // fill, surface and carving. A mod's own terrain, the End
+                // identity shortcut and the staged stops keep the separate
+                // stages below.
+                worker.timings.noise += lap(&mut clock);
+                generate_carving_mask_into(
+                    &mut mask,
+                    self.seed,
+                    pos,
+                    generation,
+                    false,
+                    |origin| {
+                        self.carver_biome(worker, origin)
+                            .map(|id| carvers[id.0 as usize].as_slice())
+                    },
+                )
+                .map_err(stage("carvers"))?;
+                let carving = mask.as_ref().expect("generated into");
+                worker.timings.carvers += lap(&mut clock);
+                let water_block = data
+                    .registry
+                    .default_state("minecraft:water")
+                    .ok_or_else(|| stage("surface")("missing minecraft:water"))?;
+                build_terrain_fused(
                     &mut chunk,
                     &self.rule,
                     &mut shared,
-                    SurfaceInputs::<R, _> {
+                    FusedTerrainInputs::<R, _> {
                         generation,
                         noise_volume: volume,
                         root: self.root.clone(),
@@ -1269,96 +1311,198 @@ where
                         },
                         preliminary_surface: self.preliminary.clone(),
                         density_context: context,
-                        write_min_y: min,
-                        write_max_y: min + height - 1,
                     },
                     &self.extensions,
-                )
-                .map_err(stage("surface"))?;
-            }
-            worker.timings.surface += lap(&mut clock);
-            if stop_at == ProtoStage::Surface {
-                worker.surface_rule = shared.map(|rule| Box::new(rule) as Box<dyn Any + Send>);
-                chunk
-                    .prime_heightmaps(&[
-                        HeightmapType::MotionBlocking,
-                        HeightmapType::MotionBlockingNoLeaves,
-                        HeightmapType::OceanFloor,
-                        HeightmapType::WorldSurface,
-                    ])
-                    .map_err(stage("heightmaps"))?;
-                return Ok(ProtoChunk {
-                    terrain: chunk,
-                    biomes: center,
-                    data: data.clone(),
-                    decorated: false,
-                    block_entities: std::mem::take(&mut block_entities),
-                    structure_starts: references,
-                    own_starts,
-                    entities: Vec::new(),
-                    saved_root: Default::default(),
-                    full: false,
-                });
-            }
-            let carvers = &data.biome_carvers;
-            let carves = stages.is_none_or(|stages| stages.carvers);
-            let mut mask = worker.carving_mask.take();
-            generate_carving_mask_into(&mut mask, self.seed, pos, generation, false, |origin| {
-                if !carves {
-                    return Ok(&[][..]);
-                }
-                self.carver_biome(worker, origin)
-                    .map(|id| carvers[id.0 as usize].as_slice())
-            })
-            .map_err(stage("carvers"))?;
-            let mask = mask.expect("generated into");
-            worker.timings.carvers += lap(&mut clock);
-            if !mask.is_empty() {
-                let mut resolver = self.source.resolver(
-                    &self.climate,
-                    self.router.get(RouterField::Erosion).as_ref(),
-                );
-                let mut biome_context = SamplerContext::default();
-                apply_carving_mask_shared(
-                    &mut chunk,
-                    &mask,
-                    &self.rule,
-                    &mut shared,
-                    TopMaterialInputs::<R, _> {
-                        generation,
-                        root: self.root.clone(),
-                        surface: SurfaceQueries {
-                            pipeline: self,
-                            temperatures: &mut worker.temperatures,
-                            biome: Biomes::Resolver(&mut resolver, &mut biome_context),
-                            uniform_biomes: None,
-                            possible: None,
-                        },
-                        preliminary_surface: self.preliminary.clone(),
-                        density_context: context,
-                    },
+                    water_block,
+                    self.router.get(RouterField::FinalDensity).as_ref(),
                     &mut aquifer,
+                    carving,
                     &data.carving_blocks,
                     |[x, y, z]| blender.carving_filter(x, y, z).unwrap_or(true),
                 )
+                .map_err(stage("noise"))?;
+                context.clear_lattice();
+                worker.timings.noise += lap(&mut clock);
+            } else {
+                let filled = match &self.mod_terrain {
+                    Some(terrain) => terrain.fill(
+                        &mut chunk,
+                        &mut block_entities,
+                        data.registry,
+                        self.seed,
+                        [
+                            min,
+                            height,
+                            self.settings.level_min_y,
+                            self.settings.level_min_y + self.settings.level_height,
+                        ],
+                    ),
+                    None => fill_noise_with_scratch(
+                        &mut chunk,
+                        volume,
+                        self.router.get(RouterField::FinalDensity).as_ref(),
+                        context,
+                        &mut aquifer,
+                        self.settings.default_block,
+                        &mut worker.fill_densities,
+                    ),
+                };
+                context.clear_lattice();
+                filled.map_err(stage("noise"))?;
+                worker.timings.noise += lap(&mut clock);
+                if stop_at == ProtoStage::Noise {
+                    chunk
+                        .prime_heightmaps(&[
+                            HeightmapType::MotionBlocking,
+                            HeightmapType::MotionBlockingNoLeaves,
+                            HeightmapType::OceanFloor,
+                            HeightmapType::WorldSurface,
+                        ])
+                        .map_err(stage("heightmaps"))?;
+                    worker.surface_rule = shared.map(|rule| Box::new(rule) as Box<dyn Any + Send>);
+                    worker.carving_mask = mask;
+                    return Ok(ProtoChunk {
+                        terrain: chunk,
+                        biomes: center,
+                        baked_biomes: baked_biomes.clone(),
+                        data: data.clone(),
+                        decorated: false,
+                        block_entities: std::mem::take(&mut block_entities),
+                        structure_starts: references,
+                        own_starts,
+                        entities: Vec::new(),
+                        saved_root: Default::default(),
+                        full: false,
+                    });
+                }
+                if stages.is_none_or(|stages| stages.surface) && !self.identity_end_surface(pos) {
+                    build_surface_shared(
+                        &mut chunk,
+                        &self.rule,
+                        &mut shared,
+                        SurfaceInputs::<R, _> {
+                            generation,
+                            noise_volume: volume,
+                            root: self.root.clone(),
+                            surface: SurfaceQueries {
+                                pipeline: self,
+                                temperatures: &mut worker.temperatures,
+                                biome: Biomes::Region(&biomes),
+                                uniform_biomes: Some(worker.uniform_surface_biomes.reset(
+                                    pos,
+                                    self.settings.level_min_y,
+                                    self.settings.level_height,
+                                )),
+                                possible: Some(possible),
+                            },
+                            preliminary_surface: self.preliminary.clone(),
+                            density_context: context,
+                            write_min_y: min,
+                            write_max_y: min + height - 1,
+                        },
+                        &self.extensions,
+                    )
+                    .map_err(stage("surface"))?;
+                }
+                worker.timings.surface += lap(&mut clock);
+                if stop_at == ProtoStage::Surface {
+                    worker.surface_rule = shared.map(|rule| Box::new(rule) as Box<dyn Any + Send>);
+                    chunk
+                        .prime_heightmaps(&[
+                            HeightmapType::MotionBlocking,
+                            HeightmapType::MotionBlockingNoLeaves,
+                            HeightmapType::OceanFloor,
+                            HeightmapType::WorldSurface,
+                        ])
+                        .map_err(stage("heightmaps"))?;
+                    worker.carving_mask = mask;
+                    return Ok(ProtoChunk {
+                        terrain: chunk,
+                        biomes: center,
+                        baked_biomes: baked_biomes.clone(),
+                        data: data.clone(),
+                        decorated: false,
+                        block_entities: std::mem::take(&mut block_entities),
+                        structure_starts: references,
+                        own_starts,
+                        entities: Vec::new(),
+                        saved_root: Default::default(),
+                        full: false,
+                    });
+                }
+                let carves = stages.is_none_or(|stages| stages.carvers);
+                generate_carving_mask_into(
+                    &mut mask,
+                    self.seed,
+                    pos,
+                    generation,
+                    false,
+                    |origin| {
+                        if !carves {
+                            return Ok(&[][..]);
+                        }
+                        self.carver_biome(worker, origin)
+                            .map(|id| carvers[id.0 as usize].as_slice())
+                    },
+                )
                 .map_err(stage("carvers"))?;
+                let carving = mask.as_ref().expect("generated into");
+                worker.timings.carvers += lap(&mut clock);
+                if !carving.is_empty() {
+                    let mut resolver = self.source.resolver(
+                        &self.climate,
+                        self.router.get(RouterField::Erosion).as_ref(),
+                    );
+                    let mut biome_context = SamplerContext::default();
+                    apply_carving_mask_shared(
+                        &mut chunk,
+                        carving,
+                        &self.rule,
+                        &mut shared,
+                        TopMaterialInputs::<R, _> {
+                            generation,
+                            root: self.root.clone(),
+                            surface: SurfaceQueries {
+                                pipeline: self,
+                                temperatures: &mut worker.temperatures,
+                                biome: Biomes::Resolver(&mut resolver, &mut biome_context),
+                                uniform_biomes: None,
+                                possible: None,
+                            },
+                            preliminary_surface: self.preliminary.clone(),
+                            density_context: context,
+                        },
+                        &mut aquifer,
+                        &data.carving_blocks,
+                        |[x, y, z]| blender.carving_filter(x, y, z).unwrap_or(true),
+                    )
+                    .map_err(stage("carvers"))?;
+                }
             }
-            worker.carving_mask = Some(mask);
+            worker.carving_mask = mask;
             worker.surface_rule = shared.map(|rule| Box::new(rule) as Box<dyn Any + Send>);
             worker.timings.carvers += lap(&mut clock);
+            // Vanilla's terrain post-step (ChunkStatusTasks.buildTerrain) primes the
+            // final heightmaps and copies WORLD_SURFACE/OCEAN_FLOOR onto their `*_WG`
+            // counterparts, freezing the WG maps over the finished terrain for
+            // decoration. Priming them here, over the terrain as assembled, is that copy.
             chunk
                 .prime_heightmaps(&[
                     HeightmapType::MotionBlocking,
                     HeightmapType::MotionBlockingNoLeaves,
                     HeightmapType::OceanFloor,
                     HeightmapType::WorldSurface,
+                    HeightmapType::OceanFloorWg,
+                    HeightmapType::WorldSurfaceWg,
                 ])
                 .map_err(stage("heightmaps"))?;
+            chunk.update_retro_gen_status(PreLightChunkStage::Terrain.status());
             chunk.set_generation_stage(PreLightChunkStage::Terrain);
             let _ = sea;
             Ok(ProtoChunk {
                 terrain: chunk,
                 biomes: center,
+                baked_biomes,
                 data: data.clone(),
                 decorated: false,
                 block_entities: std::mem::take(&mut block_entities),
@@ -1378,8 +1522,9 @@ where
 }
 
 /// Single-chunk pre-decoration generation stages (`ChunkStatus.BIOMES` and the `Noise`, `Surface`,
-/// and `Carvers` sub-phases of vanilla 26.3's unified `ChunkStatus.TERRAIN`), run in order by
-/// [`GeneratorWorker::generate_proto_stage`].
+/// and `Carvers` parts of vanilla's `ChunkStatus.TERRAIN`), run in order by
+/// [`GeneratorWorker::generate_proto_stage`]. `Carvers` is the whole terrain, which 26.4 fills,
+/// surfaces and carves column by column; a stop before it runs the parts one after another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProtoStage {
     Biomes,
@@ -2212,6 +2357,9 @@ where
             }
             // A mod's level that asks for neither structures nor features has nothing to place.
             None if self.mod_terrain.is_some() => {
+                region[4]
+                    .terrain
+                    .update_retro_gen_status(PreLightChunkStage::Features.status());
                 region[4]
                     .terrain
                     .set_generation_stage(PreLightChunkStage::Features);
@@ -4695,7 +4843,7 @@ mod tests {
             .or_else(|| std::env::var_os("SUNRISE_RESOURCES"))
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.3")
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/sunrise-client/26.4")
             });
         if !root.join("worldgen/world_presets.json").exists() {
             eprintln!("skipping: no worldgen bundle at {}", root.display());

@@ -31,11 +31,8 @@ impl EmissionWorld for ClientEmitter<'_, '_> {
         self.0.eat_particles(self.1, &stack, count.max(0) as u32);
         Ok(())
     }
-    fn overrides_consume_sound(&self) -> bool {
-        false
-    }
-    fn consume_sound(&mut self, _: ItemStack) -> Result<String, Infallible> {
-        unreachable!("players play the consumable's own sound")
+    fn consume_sound_override(&mut self, _: ItemStack) -> Result<Option<String>, Infallible> {
+        Ok(None)
     }
     fn play_sound(&mut self, sound: String, volume: f32, pitch: f32) -> Result<(), Infallible> {
         self.0

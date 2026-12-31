@@ -44,8 +44,8 @@ impl MobFields {
             },
             can_pick_up_loot: tag
                 .get_str("CanPickUpLoot")
-                .and_then(int_value)
-                .map(|value| value as i8 != 0),
+                .and_then(crate::nbt_path::byte_value)
+                .map(|value| value != 0),
             persistence_required: on("PersistenceRequired"),
             left_handed: on("LeftHanded"),
             no_ai: on("NoAI"),
@@ -739,20 +739,32 @@ pub fn write_mob(
             "CanBreakDoors".into(),
             Tag::Byte(i8::from(m.extra.can_break_doors)),
         );
-        // ConversionTracker writes the conversion time before the affliction time.
-        if matches!(species, S::Zombie | S::Husk) {
+        // 26.4 saves the drowning tracker only for the species that convert in water
+        // (`convertsInWater`) and the freezing one only for those that convert when freezing
+        // (`convertsWhenFreezing`). ConversionTracker writes the conversion time before the
+        // affliction time; ConversionTracker.addAdditionalSaveData reads isAfflicted at save
+        // time, Zombie supplying its cached isEyeInFluid(WATER), even with NoAI.
+        if matches!(species, S::Zombie | S::Husk | S::Frostbite) {
             map.insert("DrownedConversionTime".into(), Tag::Int(conversion_time(m)));
+            let time = if m.fluids.eye_in_water {
+                m.extra.counter
+            } else {
+                -1
+            };
+            map.insert("InWaterTime".into(), Tag::Int(time));
         } else {
-            map.entry("DrownedConversionTime".into())
-                .or_insert(Tag::Int(-1));
+            map.remove(&"DrownedConversionTime".into());
+            map.remove(&"InWaterTime".into());
         }
-        if !m.fluids.eye_in_water {
-            map.insert("InWaterTime".into(), Tag::Int(-1));
-        } else if matches!(species, S::Zombie | S::Husk) {
-            map.insert("InWaterTime".into(), Tag::Int(m.extra.counter));
+        if matches!(species, S::Zombie | S::Husk | S::Drowned) {
+            map.insert(
+                "FrostbiteConversionTime".into(),
+                Tag::Int(freezing_conversion_time(m)),
+            );
+            map.insert("FreezingTime".into(), Tag::Int(freezing_time(m)));
         } else {
-            // Not counting for this kind: the drowning tracker writes its time as loaded, 0 by default.
-            map.retain_or("InWaterTime", || Tag::Int(0));
+            map.remove(&"FrostbiteConversionTime".into());
+            map.remove(&"FreezingTime".into());
         }
     }
     // PatrollingMonster and Raider write before their subclasses.
@@ -970,6 +982,20 @@ pub fn write_mob(
         }
         "minecraft:cat" => {
             map.insert("CollarColor".into(), Tag::Byte(m.extra.color as i8));
+        }
+        // `ItemBasedSteering.save` (26.4): the steerable's boost state, always written.
+        // `boosting` is the field vanilla keeps beside the synced total; the boost state
+        // here is the pair (`counter`, `counter2`), boosting exactly while the total is
+        // positive.
+        "minecraft:pig" | "minecraft:strider" => {
+            map.insert(
+                "item_based_steering".into(),
+                Tag::compound([
+                    ("boosting", Tag::Byte(i8::from(m.extra.counter2 > 0))),
+                    ("boost_time", Tag::Int(m.extra.counter)),
+                    ("boost_time_total", Tag::Int(m.extra.counter2)),
+                ]),
+            );
         }
         "minecraft:panda" => {
             use crate::mobs::panda::GENES;

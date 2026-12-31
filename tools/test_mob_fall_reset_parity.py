@@ -63,7 +63,10 @@ def main():
         harness.run_tests(['cargo', 'test', '--locked', '-p', 'sunrise-sim', '--lib',
                             'mobs::ai::flight_effect_fall_tests::flight_effects_reset_accumulated_fall_distance_even_without_ai',
                             '--', '--exact', '--ignored'], build, 'rust', env=env,
-                           outputs=[build / 'rust.txt'])
+                           outputs=[build / 'rust.txt'],
+                           # One build job compiles sunrise-sim's whole test binary; a cold
+                           # cache takes longer than run_logged's default 900 s.
+                           timeout=3600)
     matched = harness.compare(build / 'server.txt', build / 'rust.txt', 18)
     base.ensure_sources_unchanged(sources, hashes)
     lab.write_json(report, dict(schema=1, minecraft=lock['minecraft']['version'],

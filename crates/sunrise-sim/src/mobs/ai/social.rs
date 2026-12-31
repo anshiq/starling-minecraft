@@ -857,6 +857,7 @@ pub fn after_hurt(
         Species::Zombie
         | Species::Husk
         | Species::Drowned
+        | Species::Frostbite
         | Species::ZombieVillager
         | Species::ZombifiedPiglin => crate::mobs::undead::after_hurt(m, base, source),
         // PiglinAi.wasHurtBy: drop what is being admired, no admiring for a while after a player's hit, and anger.

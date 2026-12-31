@@ -278,6 +278,7 @@ impl StartupMenu {
             let targets = key_focus::keyboard_targets(
                 key_focus::on_screen(key_focus::drawn_targets(), gui),
                 false,
+                true,
             );
             let screen = self.key_screen();
             self.key_focus = if screen == self.key_screen {
@@ -1170,6 +1171,7 @@ impl Loading {
         key_focus::keyboard_targets(
             key_focus::on_screen(key_focus::drawn_targets(), frame.size()),
             false,
+            true,
         )
     }
 

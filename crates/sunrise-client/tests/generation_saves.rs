@@ -17,6 +17,7 @@ use sunrise_client::{
     },
     world::World,
 };
+use sunrise_core::nbt::Tag;
 use sunrise_core::prepared_test_support::{STREAMING_INPUTS, WORLDGEN_INPUTS};
 use sunrise_sim::test_resources::item_data;
 use sunrise_world::{native_load_context::DataLoadOrigin, registry::BlockStateId};
@@ -29,6 +30,28 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+#[test]
+fn a_5023_world_is_upgraded_to_26_4() {
+    let dir = tempfile::tempdir().unwrap();
+    let level = Tag::compound([(
+        "Data",
+        Tag::compound([
+            ("DataVersion", Tag::Int(5023)),
+            ("Version", Tag::compound([("Id", Tag::Int(5023))])),
+        ]),
+    )]);
+    sunrise_client::save::write_dat(&dir.path().join("level.dat"), level).unwrap();
+    sunrise_client::save::upgrade_older_world(dir.path()).unwrap();
+    let data_version =
+        sunrise_client::save::read_dat(&dir.path().join("level.dat")).and_then(|root| {
+            match root.get("Data").and_then(|data| data.get("DataVersion")) {
+                Some(Tag::Int(version)) => Some(*version),
+                _ => None,
+            }
+        });
+    assert_eq!(data_version, Some(5136));
+}
 
 /// A proto chunk that records the decorations that wrote to it.
 #[derive(Clone)]

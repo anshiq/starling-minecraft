@@ -30,6 +30,26 @@ impl crate::game::ClientGame<'_> {
             self.all_sections_changed(lp);
         }
         sunrise_level::spans::time("prepare_lod", || self.prepare_lod(lp));
+        if self
+            .client
+            .lod
+            .0
+            .as_ref()
+            .is_some_and(|lod| lod.source_invalidated())
+        {
+            self.client.lod_cache_invalidated = true;
+            self.clear_lod();
+        } else if self
+            .client
+            .lod
+            .0
+            .as_ref()
+            .is_some_and(|lod| lod.source_validation_accepted())
+        {
+            self.client.lod_cache_validated = true;
+            self.clear_lod();
+            self.prepare_lod(lp);
+        }
 
         // The columns the single-player server changed in bulk without sending them, which far terrain still drew
 
@@ -459,7 +479,7 @@ impl crate::game::ClientGame<'_> {
         }) {
             self.clear_lod();
         }
-        if self.client.lod_source_attempted {
+        if self.client.lod_cache_invalidated || self.client.lod_source_attempted {
             return;
         }
         self.client.lod_source_attempted = true;
@@ -521,7 +541,13 @@ impl crate::game::ClientGame<'_> {
                     map
                 });
                 self.client.lod_blue_map.0 = blue_map.clone();
-                terrain::ServerTerrain::new(dir, blue_map) as _
+                // A 26.4 server's spawn info has no seed to key the kept chunks by: the cache is
+                // checked against what the server sends before it is drawn.
+                terrain::ServerTerrain::with_validation(
+                    dir,
+                    blue_map,
+                    !self.client.lod_cache_validated,
+                ) as _
             }),
             // A client without a server connection has no world for far terrain.
             (None, _, None) => None,

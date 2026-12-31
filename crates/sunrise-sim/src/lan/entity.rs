@@ -338,6 +338,7 @@ fn try_encode_steps(
     base: [f64; 3],
     steps: &[([f64; 3], i32)],
     linear: [f64; 3],
+    start_immediately: bool,
 ) -> Option<VecDelta> {
     let delta = |from: [f64; 3], to: [f64; 3]| {
         let d = [0, 1, 2].map(|k| encode(to[k]) - encode(from[k]));
@@ -354,7 +355,7 @@ fn try_encode_steps(
             out.push((delta(from, p)?, ticks));
             from = p;
         }
-        Some(VecDelta::Stepped(out))
+        Some(VecDelta::Stepped(out, start_immediately))
     }
 }
 
@@ -363,7 +364,7 @@ fn try_encode_steps(
 fn delta_axes(delta: &VecDelta) -> [i64; 3] {
     match delta {
         VecDelta::Linear(d) => d.map(i64::from),
-        VecDelta::Stepped(steps) => [
+        VecDelta::Stepped(steps, _) => [
             i64::from(steps.iter().any(|(d, _)| d[0] != 0)),
             0,
             i64::from(steps.iter().any(|(d, _)| d[2] != 0)),
@@ -371,17 +372,24 @@ fn delta_axes(delta: &VecDelta) -> [i64; 3] {
     }
 }
 
-/// `ClientboundEntityPositionSyncPacket.of`: the position, or the stepped path when `steps` is not empty.
-fn position_sync(f: &TrackFacts, steps: &[([f64; 3], i32)]) -> EntityPositionSync {
+/// `ClientboundEntityPositionSyncPacket.of`: the position, or the stepped path when `steps` is
+/// not empty; 26.4's path starts at once when the entity needs a sync, and the packet carries the
+/// head's yaw.
+fn position_sync(
+    f: &TrackFacts,
+    steps: &[([f64; 3], i32)],
+    start_immediately: bool,
+) -> EntityPositionSync {
     EntityPositionSync {
         id: f.id,
         path: if steps.is_empty() {
             PositionPath::Linear(f.position)
         } else {
-            PositionPath::Stepped(steps.to_vec())
+            PositionPath::Stepped(steps.to_vec(), start_immediately)
         },
         yaw: f.yaw,
         pitch: f.pitch,
+        head_yaw: f.head_yaw,
         on_ground: f.on_ground,
     }
 }
@@ -820,11 +828,16 @@ fn send_changes<S: TrackSource>(
                 Some(play::Clientbound::EntityPositionSync(position_sync(
                     f,
                     &row.aux.tracked_steps,
+                    needs_sync,
                 )))
             } else if send_position {
-                let delta =
-                    try_encode_steps(row.last_sent.position, &row.aux.tracked_steps, f.position)
-                        .filter(|d| !full_precision_required(f, delta_axes(d)));
+                let delta = try_encode_steps(
+                    row.last_sent.position,
+                    &row.aux.tracked_steps,
+                    f.position,
+                    needs_sync,
+                )
+                .filter(|d| !full_precision_required(f, delta_axes(d)));
                 if let Some(delta) = delta {
                     let m = MoveEntity {
                         id: f.id,
@@ -841,6 +854,7 @@ fn send_changes<S: TrackSource>(
                     Some(play::Clientbound::EntityPositionSync(position_sync(
                         f,
                         &row.aux.tracked_steps,
+                        needs_sync,
                     )))
                 }
             } else if rotate {
@@ -3674,7 +3688,7 @@ mod tests {
             matches!(
                 &out[..],
                 [play::Clientbound::MoveEntityPos(MoveEntityPos(m))]
-                    if m.delta == Some(VecDelta::Stepped(vec![([2048, 0, 0], 1), ([1024, 0, 0], 2)]))
+                    if m.delta == Some(VecDelta::Stepped(vec![([2048, 0, 0], 1), ([1024, 0, 0], 2)], false))
             ),
             "{out:?}"
         );

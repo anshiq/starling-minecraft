@@ -1,5 +1,6 @@
 """The public-tree check scans HEAD's history, not every branch's."""
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory

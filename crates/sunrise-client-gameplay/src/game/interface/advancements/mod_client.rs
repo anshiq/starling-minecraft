@@ -245,7 +245,12 @@ impl ClientGame<'_> {
             }
         }
         remote.prune_unreachable();
-        self.common.ui.registries.advancements = tree.list.iter().map(|a| a.id.clone()).collect();
+        // The ids `/advancement` arguments parse against (26.4's `ResourceArgument` resolves
+        // while parsing); an empty tree leaves the previous ids standing.
+        if !tree.list.is_empty() {
+            self.common.ui.registries.advancements =
+                tree.list.iter().map(|a| a.id.clone()).collect();
+        }
         self.common.adv.tree = Arc::new(tree);
         self.common.adv.remote_tree = Some(remote);
     }

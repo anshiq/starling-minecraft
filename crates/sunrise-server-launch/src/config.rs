@@ -20,7 +20,7 @@ use sunrise_platform::server_files::{biome_regions::BiomeRegions, missing_mods::
 pub const FILE: &str = "server.toml";
 pub const PROPERTIES: &str = "server.properties";
 
-/// What `init` writes: every typed setting, with vanilla 26.3's defaults and what it means.
+/// What `init` writes: every typed setting, with vanilla 26.4's defaults and what it means.
 pub const TEMPLATE: &str = r##"# Sunrise server settings (docs/server.md). The server writes them into server.properties before
 # every start: edit this file, not that one.
 
@@ -1301,7 +1301,7 @@ mod tests {
 
     #[test]
     fn defaults_are_vanilla() {
-        // Every typed default is what vanilla 26.3 writes for a missing key.
+        // Every typed default is what vanilla 26.4 writes for a missing key.
         let vanilla =
             ServerProperties::new(Properties::default(), &mut SystemEntropy::default()).unwrap();
         for (key, value) in Config::default().vanilla() {

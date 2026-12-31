@@ -443,15 +443,24 @@ pub(super) fn freeze_tick(
     events: &mut Vec<MobEvent>,
 ) {
     let in_snow = m.in_powder_snow;
-    if !in_snow && synced.ticks_frozen() == 0 {
+    let freezing = m.has_effect("minecraft:freezing");
+    if !in_snow && !freezing && synced.ticks_frozen() == 0 {
         return;
     }
     let can_freeze = can_freeze(m, w);
-    if !in_snow || !can_freeze {
+    // FreezingMobEffect.applyEffectTick: `freezeForTicks(1)` on every tick
+    // the effect has left (the block walk's powder snow added its own).
+    if freezing && can_freeze {
+        synced.set_ticks_frozen(
+            (synced.ticks_frozen() + 1).min(crate::motion::PlayerMotion::TICKS_REQUIRED_TO_FREEZE),
+        );
+    }
+    if !can_freeze || (!in_snow && !freezing) {
         synced.set_ticks_frozen(synced.ticks_frozen().wrapping_sub(2).max(0));
     }
     if base.tick_count.is_multiple_of(40) && synced.is_fully_frozen() && can_freeze {
-        m.damage(base, synced, level, 1.0, Damage::of(DamageKind::Freeze));
+        let amount = if freezing { 1.5 } else { 1.0 };
+        m.damage(base, synced, level, amount, Damage::of(DamageKind::Freeze));
         // Enderman.hurtServer and Shulker.hurtServer teleport inside the hurt (#1697).
         hurt_teleports(m, base, synced, w, events);
     }

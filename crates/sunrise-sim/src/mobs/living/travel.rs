@@ -155,9 +155,11 @@ impl Mob {
             {
                 TravelRoute::Fish
             }
+            // `Drowned.travel`'s isUnderWater: the eye is in water (26.4 reads the fluid
+            // state this tick updated, where 26.3 lagged a tick in `wasEyeInWater`).
             S::Drowned
                 if water
-                    && self.was_eye_in_water
+                    && self.fluids.eye_in_water
                     && undead::drowned_wants_to_swim(self, base, w) =>
             {
                 TravelRoute::Drowned

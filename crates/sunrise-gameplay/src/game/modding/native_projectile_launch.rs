@@ -108,6 +108,7 @@ pub(in crate::game::server_side) fn thrown_projectile_kind(
 ) -> Option<ProjectileKind> {
     Some(match entity_type {
         "minecraft:snowball" => ProjectileKind::Snowball,
+        "minecraft:ice_ball" => ProjectileKind::IceBall,
         "minecraft:egg" => ProjectileKind::Egg,
         "minecraft:ender_pearl" => ProjectileKind::EnderPearl,
         "minecraft:experience_bottle" => ProjectileKind::ExperienceBottle,

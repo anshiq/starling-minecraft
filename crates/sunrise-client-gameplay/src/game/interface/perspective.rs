@@ -17,7 +17,7 @@ use std::{
 use sunrise_client::{hud::HudBatch, mobs::render::FrameDraw, mouse::Rotation};
 use sunrise_core::geometry::Vec3;
 use sunrise_gameplay_common::game::collider_rays::{ClipData, ColliderRays};
-use sunrise_level::camera_math::{CameraEntity, LivingCamera};
+use sunrise_level::camera_math::{CameraEntity, LivingCamera, lerp_d};
 // Starling: open to the crate, as native mods made for Sunrise import it from here
 // (`use super::perspective::CameraType`).
 pub(crate) use sunrise_level::camera_math::CameraType;
@@ -271,6 +271,35 @@ impl crate::game::ClientGame<'_> {
             }),
             report_unloaded: false,
         };
+        // `Camera.update`: the field of view is calculated and stored and
+        // the projection set up at the window size before aligning, as
+        // `getMaxZoom`'s near plane reads both. The fluid is taken at the
+        // eye; the rendered field of view still comes from `fov_degrees`
+        // at the aligned camera.
+        let entity = &source.entity;
+        let alpha = f64::from(partial);
+        let eye_height = view.eye_height_old + partial * (view.eye_height - view.eye_height_old);
+        let eye = [
+            lerp_d(alpha, entity.previous[0], entity.position[0]),
+            lerp_d(alpha, entity.previous[1], entity.position[1]) + f64::from(eye_height),
+            lerp_d(alpha, entity.previous[2], entity.position[2]),
+        ];
+        view.fov_option = self.client.settings.fov as i32 as f32;
+        let fov = view.calculate_fov(
+            partial,
+            self.client.settings.fov as i32,
+            self.fov_effect_scale(),
+            self.death_time(lp),
+            self.camera_fluid(lp, eye),
+            false,
+        );
+        let [width, height] = self
+            .client
+            .renderer
+            .0
+            .as_ref()
+            .map_or([1, 1], |r| [r.config.width, r.config.height]);
+        view.setup_perspective(fov, width as f32, height.max(1) as f32);
         view.align_with_entity_angles(
             &source.entity,
             partial,
@@ -2727,7 +2756,7 @@ pub(in crate::game) mod preview_tests {
     #[test]
     fn an_invisible_body_keeps_its_armour() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/sunrise-client/26.3");
+            .join("../../.local/sunrise-client/26.4");
         let Some(kind) = player_type(&root) else {
             return;
         };

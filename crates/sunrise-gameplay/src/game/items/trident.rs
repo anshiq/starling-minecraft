@@ -1317,7 +1317,7 @@ impl crate::game::ServerGame<'_> {
         let extinguished = {
             let rain = self.arrow_rain(lp);
             // Block-contact hooks are already delivered by the game's inside pass.
-            let (ticks, extinguished) = crate::game::server_side::ServerAtRef {
+            let (ticks, extinguished, _) = crate::game::server_side::ServerAtRef {
                 g: &*self,
                 lp: &*lp,
             }

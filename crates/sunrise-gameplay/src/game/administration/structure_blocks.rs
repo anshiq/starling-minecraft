@@ -159,7 +159,7 @@ impl ServerGame<'_> {
             size,
             blocks,
             &entities,
-            sunrise_core::version::DATA_VERSION,
+            sunrise_world::WORLD_DATA_VERSION,
         )
     }
 
@@ -237,7 +237,7 @@ impl ServerGame<'_> {
                         [0; 3],
                         Vec::new(),
                         &[],
-                        sunrise_core::version::DATA_VERSION,
+                        sunrise_world::WORLD_DATA_VERSION,
                     )
                 },
                 |e| e.tag,

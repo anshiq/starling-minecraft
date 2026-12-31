@@ -1258,6 +1258,12 @@ pub trait LevelAccess: BlockEntityNeighbors {
     fn container_open(&self, _pos: BlockPos) -> bool {
         false
     }
+    /// `Level.getBlockEntity(pos) instanceof Container`
+    /// (`JukeboxBlockEntity.isInPlaylistMode`): whether a container block
+    /// entity lives at `pos`. The default has none.
+    fn block_entity_is_container(&self, _pos: BlockPos) -> bool {
+        false
+    }
     /// `ContainerOpenersCounter.recheckOpenCount` for the chest or ender chest
     /// block entity at `pos`: recounts its openers and returns the previous
     /// and new counts (the caller plays open/close effects when they change),
@@ -1866,16 +1872,13 @@ impl Behaviours {
     ) -> bool {
         self.sim(level, ticks).remove_block(pos, moved_by_piston)
     }
-    /// `Block.spawnDestroyParticles`: fire has no event and straw beds use their own.
+    /// `Block.spawnDestroyParticles`: straw beds use their own event (2014), the rest 2001.
     pub fn destroy_particle_event(&self, state: BlockStateId) -> Option<i32> {
         let data = self.data(state);
+        // 26.4 dropped `BaseFireBlock`'s empty override: fire and soul fire
+        // take the generic particles too.
         if data.is(classes::Class::StrawBed) {
             Some(2014)
-        } else if data.is(classes::Class::BaseFire)
-            || data.is(classes::Class::Fire)
-            || data.is(classes::Class::SoulFire)
-        {
-            None
         } else {
             Some(2001)
         }

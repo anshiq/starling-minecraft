@@ -23,10 +23,9 @@ pub(super) struct ModTerrain {
 
 impl ModTerrain {
     /// The fill of `buildTerrain`: the mod's blocks in `chunk`, which is air, within the noise's
-    /// `min_y` and `height` as the noise fill writes, and the worldgen heightmaps the noise fill
-    /// keeps (`ChunkStatus.NOISE`'s), which the material rule and the carvers read. The
-    /// block-entity data it sets goes to `block_entities`, the proto chunk's pending data, for a
-    /// block within the level's `[level_min_y, level_max_y)`.
+    /// `min_y` and `height` as the noise fill writes. The block-entity data it sets goes to
+    /// `block_entities`, the proto chunk's pending data, for a block within the level's
+    /// `[level_min_y, level_max_y)`.
     pub(super) fn fill(
         &self,
         chunk: &mut TerrainChunk<'_, GenBlockStates>,
@@ -45,7 +44,7 @@ impl ModTerrain {
             min_y,
             height,
         });
-        chunk.prime_heightmaps(&[HeightmapType::OceanFloorWg, HeightmapType::WorldSurfaceWg])
+        Ok(())
     }
 
     /// `createBiomes`: the mod's biome for every cell of `chunk`, which the level's biome source

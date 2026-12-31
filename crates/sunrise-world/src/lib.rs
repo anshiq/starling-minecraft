@@ -165,7 +165,13 @@ pub mod worldgen;
 #[path = "../../sunrise-core/src/prepared_test_root.rs"]
 pub(crate) mod prepared_test_root;
 
+/// The game's DataVersion (26.4): what the prepared game data and the protocol carry.
 pub const DATA_VERSION: i32 = sunrise_core::version::DATA_VERSION;
+
+/// The DataVersion Sunrise saves worlds with and upgrades them to.
+pub const WORLD_DATA_VERSION: i32 = DATA_VERSION;
+/// The release [`WORLD_DATA_VERSION`] is, the name a save's `Version` gives it.
+pub const WORLD_VERSION_NAME: &str = sunrise_core::version::VANILLA_VERSION;
 
 pub mod item_stack_refs;
 pub mod simple_container;

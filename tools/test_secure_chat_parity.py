@@ -163,7 +163,7 @@ def status(port):
                 return value
     with socket.create_connection(('127.0.0.1', port), timeout=10) as s:
         host = b'127.0.0.1'
-        s.sendall(packet(b'\x00' + lab.varint(777) + lab.varint(len(host)) + host + port.to_bytes(2, 'big') + b'\x01'))
+        s.sendall(packet(b'\x00' + lab.varint(778) + lab.varint(len(host)) + host + port.to_bytes(2, 'big') + b'\x01'))
         s.sendall(packet(b'\x00'))
         length = read_varint(s)
         data = b''
@@ -192,6 +192,11 @@ def chat_lines(lines):
     out = []
     for line in lines:
         if m := CHAT_LINE.match(line):
+            # Sunrise's startup notice that no chat_guard mod is installed matches CHAT_LINE
+            # only through its "[chat_filter] " wording; it is Sunrise's own notice, not a
+            # chat log line vanilla has, so it is left out like the kicked-reason wording.
+            if "Sunrise's own filter moved to the chat_guard" in m.group(2):
+                continue
             text = re.sub(r'/127\.0\.0\.1:\d+', '/127.0.0.1:_', m.group(2))
             out.append(f'[{m.group(1).rsplit("/", 1)[-1]}] {text}')
     return out

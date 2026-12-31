@@ -9,7 +9,8 @@ use std::{
 };
 use sunrise_client::{
     chunk::{
-        BIOME_STRATEGY, Chunk, ColumnLayout, Light, Section, block_strategy, known_blocks_only,
+        BIOME_STRATEGY, BLOCK_BIOME_STRATEGY, Chunk, ColumnLayout, Light, Section, block_strategy,
+        known_blocks_only,
     },
     net::Event,
 };
@@ -117,34 +118,46 @@ impl ChunkFormat {
     /// The dimension's sections' biome containers (in the server's
     /// registry) into the column's sections. Sections outside the
     /// dimension's range take its nearest biomes (the column's top or bottom
-    /// cell layer repeated).
+    /// block layer repeated). A 26.4 server sends a biome per block
+    /// (`Strategy.createForBiomes`), zoomed on its side, so the column keeps
+    /// them as they are.
     fn put_biomes(&self, chunk: &mut Chunk, biomes: &[&Paletted]) {
+        /// A section's biome entries, and those of one block layer.
+        const ENTRIES: usize = 4096;
+        const LAYER: usize = 256;
         if biomes.is_empty() {
             return;
         }
         let offset = (self.min_y - self.column.min_y()).div_euclid(16);
-        // Biome table index per quart cell of the dimension's own sections.
-        let biome_cells: Vec<[u32; 64]> = biomes
-            .iter()
-            .map(|b| {
-                std::array::from_fn(|j| {
-                    u32::from(self.biome_map.get(b.get(j) as usize).copied().unwrap_or(0))
-                })
-            })
-            .collect();
-        let last = biome_cells.len() - 1;
+        let ours = |b: &Paletted, j: usize| {
+            u32::from(self.biome_map.get(b.get(j) as usize).copied().unwrap_or(0))
+        };
+        let last = biomes.len() - 1;
+        let mut cells = vec![0u32; ENTRIES];
         for si in 0..self.column.sections() as i32 {
             let i = si - offset;
-            let cells = if (0..biome_cells.len() as i32).contains(&i) {
-                biome_cells[i as usize]
+            if (0..biomes.len() as i32).contains(&i) {
+                let b = biomes[i as usize];
+                for (j, cell) in cells.iter_mut().enumerate() {
+                    *cell = ours(b, j);
+                }
             } else {
-                let (edge, layer) = if i < 0 { (0, 0) } else { (last, 3) };
-                std::array::from_fn(|j| biome_cells[edge][layer * 16 + j % 16])
-            };
-            let mut container = PalettedContainer::from_values(BIOME_STRATEGY, &cells);
-            if let Some(v) = container.uniform() {
-                container = PalettedContainer::new(BIOME_STRATEGY, v);
+                let (edge, base) = if i < 0 {
+                    (0, 0)
+                } else {
+                    (last, ENTRIES - LAYER)
+                };
+                let b = biomes[edge];
+                for (j, cell) in cells.iter_mut().enumerate() {
+                    *cell = ours(b, base + j % LAYER);
+                }
             }
+            let first = cells[0];
+            let container = if cells.iter().all(|&c| c == first) {
+                PalettedContainer::new(BLOCK_BIOME_STRATEGY, first)
+            } else {
+                PalettedContainer::from_values(BLOCK_BIOME_STRATEGY, &cells)
+            };
             Arc::make_mut(&mut chunk.sections[si as usize]).biomes = container;
         }
     }

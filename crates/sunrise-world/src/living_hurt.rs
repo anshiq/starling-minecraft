@@ -51,6 +51,23 @@ pub trait HurtWorld {
         s: &mut HurtState<Self::Source>,
         damage: f32,
     ) -> Result<f32, Self::Error>;
+    /// `applyItemBlocking`'s `Optional`: present when the item stopped
+    /// something (in 26.4 `hurtServer` reads presence, not `> 0`, so a
+    /// present 0 counts). The default keeps the amount-only contract of
+    /// [`apply_blocking`](HurtWorld::apply_blocking) for callers that only
+    /// report an amount: present exactly when it is over 0 (or NaN).
+    fn apply_blocking_optional(
+        &mut self,
+        s: &mut HurtState<Self::Source>,
+        damage: f32,
+    ) -> Result<Option<f32>, Self::Error> {
+        let amount = self.apply_blocking(s, damage)?;
+        Ok(if amount > 0.0 || amount.is_nan() {
+            Some(amount)
+        } else {
+            None
+        })
+    }
     fn freeze_hurts_extra(&mut self, s: &mut HurtState<Self::Source>) -> Result<bool, Self::Error>;
     fn helmet_empty(&mut self, s: &mut HurtState<Self::Source>) -> Result<bool, Self::Error>;
     fn hurt_helmet(
@@ -139,7 +156,7 @@ pub struct PendingHurt<U> {
     damage: f32,
     original: f32,
     item: U,
-    blocked_amount: f32,
+    blocked: Option<f32>,
     helmet: bool,
 }
 impl<U> PendingHurt<U> {
@@ -203,9 +220,9 @@ pub fn hurt_until_helmet<W: HurtWorld>(
     container.record_new_damage(damage);
     let original = damage;
     let item = w.use_item(s)?;
-    let blocked_amount = w.apply_blocking(s, damage)?;
-    damage -= blocked_amount;
-    container.record_block(blocked_amount);
+    let blocked = w.apply_blocking_optional(s, damage)?;
+    damage -= blocked.unwrap_or(0.0);
+    container.record_block(blocked.unwrap_or(0.0));
     container.record_new_damage(damage);
     if w.tag(s, HurtTag::Freezing)? && w.freeze_hurts_extra(s)? {
         damage *= 5.0;
@@ -217,7 +234,7 @@ pub fn hurt_until_helmet<W: HurtWorld>(
         damage,
         original,
         item,
-        blocked_amount,
+        blocked,
         helmet,
     }))
 }
@@ -299,10 +316,11 @@ pub fn finish_equipment_hurt<W: HurtWorld>(
         damage,
         original,
         item,
-        blocked_amount,
+        blocked,
         ..
     } = hit;
-    let blocked = blocked_amount > 0.0;
+    let blocked_amount = blocked.unwrap_or(0.0);
+    let blocked = blocked.is_some();
     if !fresh {
         s.last_hurt = damage;
     }
@@ -352,7 +370,7 @@ pub fn finish_equipment_hurt<W: HurtWorld>(
     }
     if w.is_server_player() {
         w.player_hurt_criterion(s, original, damage, blocked)?;
-        if blocked_amount > 0.0 && blocked_amount < STAT_LIMIT {
+        if blocked && blocked_amount < STAT_LIMIT {
             w.award_blocked(s, stat_amount(blocked_amount))?;
         }
     }

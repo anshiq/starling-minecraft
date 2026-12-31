@@ -132,7 +132,7 @@ public final class VanillaClientGameModeSplitOracle {
         WorldBorder border;
 
         StoneFloorLevel() {
-            super(null, null, null, null, 0, 0, null, false, 0L, 0);
+            super(null, null, null, null, 0, 0, null, 0);
         }
 
         @Override public boolean isClientSide() { return true; }
@@ -369,7 +369,7 @@ public final class VanillaClientGameModeSplitOracle {
             field(Entity.class, "finalMovementsThisTick").set(p, new ObjectArrayList<>());
             field(Entity.class, "visitedBlocks").set(p, new LongOpenHashSet());
             field(Entity.class, "insideEffectCollector").set(p, new InsideBlockEffectApplier.StepBasedCollector());
-            field(Entity.class, "fluidInteraction").set(p, new EntityFluidInteraction(Set.of()));
+            field(Entity.class, "fluidInteraction").set(p, new EntityFluidInteraction());
             field(AbstractClientPlayer.class, "clientAvatarState").set(p, p.avState);
             field(Player.class, "abilities").set(p, new Abilities());
             field(Player.class, "inventory").set(p, new Inventory(p, new EntityEquipment()));

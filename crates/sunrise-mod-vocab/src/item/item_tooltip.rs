@@ -47,6 +47,16 @@ impl<'a> TooltipDisplay<'a> {
         )
     }
 
+    /// `TooltipDisplay.splitLines` (26.4): whether the GUI tooltip splits long
+    /// lines to its maximum width. Defaults to `true`.
+    pub fn split_lines(&self) -> bool {
+        !matches!(
+            self.component
+                .and_then(|display| display.get("split_lines")),
+            Some(Tag::Byte(0) | Tag::Short(0) | Tag::Int(0) | Tag::Long(0))
+        )
+    }
+
     /// `ItemStack.getTooltipLines`: `hide_tooltip` suppresses the name unless
     /// the tooltip flag is creative.
     pub fn name_visible(&self, creative: bool) -> bool {

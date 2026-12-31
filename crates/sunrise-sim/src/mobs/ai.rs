@@ -1,4 +1,5 @@
 //! The per-tick mob update in vanilla order (`Entity.baseTick`, `LivingEntity.baseTick/tick/aiStep`, `Mob.serverAiStep`) and the dispatch to each species family's goals and special behaviour.
+pub(crate) use freezing::wears_freeze_immune;
 pub use freezing::{can_freeze, gaze_disguised, wears_gaze_disguise};
 mod base_tick;
 mod block_walk;
@@ -284,6 +285,7 @@ pub fn family(s: Species) -> Family {
         S::Zombie
         | S::Husk
         | S::Drowned
+        | S::Frostbite
         | S::ZombieVillager
         | S::Skeleton
         | S::Stray
@@ -664,6 +666,7 @@ pub fn is_monster(s: Species) -> bool {
         S::Zombie
             | S::Husk
             | S::Drowned
+            | S::Frostbite
             | S::ZombieVillager
             | S::ZombifiedPiglin
             | S::Giant
@@ -3282,6 +3285,7 @@ fn custom_server_ai_step(m: &mut Mob, cx: &mut Cx) {
         Species::Zombie
         | Species::Husk
         | Species::Drowned
+        | Species::Frostbite
         | Species::ZombieVillager
         | Species::Skeleton
         | Species::Stray
@@ -3756,7 +3760,7 @@ mod burn_and_rose_tests {
         (m, base, synced)
     }
 
-    /// `Mob.isSunBurnTick`: `isInWaterOrRain() || isInPowderSnow || wasInPowderSnow` is not burnable, so a zombie standing in powder snow only freezes. The draws are the mob's own, so the answer over a run of them is fixed.
+    /// `Mob.isSunBurnTick`: `isInWaterOrRain() || isInPowderSnow || wasInPowderSnow` is not burnable, so a zombie standing in powder snow does not burn. The draws are the mob's own, so the answer over a run of them is fixed.
     #[test]
     #[ignore = "daily"]
     fn powder_snow_keeps_a_zombie_from_burning_in_daylight() {

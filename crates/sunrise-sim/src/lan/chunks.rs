@@ -16,9 +16,7 @@ use sunrise_core::nbt::{Compound, Tag};
 use sunrise_core::vanilla_bytes::Writer;
 use sunrise_protocol::{
     buf::{BitSet, Codec, List, TrustedCompound, set_bit},
-    chunk::{
-        BIOMES, BLOCKS, BlockEntityInfo, ChunkData, Heightmaps, LightData, Paletted, Strategy,
-    },
+    chunk::{BLOCKS, BlockEntityInfo, ChunkData, Heightmaps, LightData, Paletted, Strategy},
     packets::play::{ChunkBiomeData, LevelChunkWithLight},
     registry::{Builtin, ceil_log2},
 };
@@ -279,7 +277,7 @@ impl SectionCoder {
     }
 
     /// The section's biome container (`PalettedContainerRO.write`'s), in
-    /// network biome ids.
+    /// network biome ids: 26.4's, a biome per block.
     fn biomes(&self, section: &Section) -> Paletted {
         let net = |v: u32| {
             self.biome_ids
@@ -294,8 +292,8 @@ impl SectionCoder {
                 data: Vec::new(),
             };
         }
-        let values: Vec<i32> = (0..BIOMES).map(|j| net(section.biomes.get(j))).collect();
-        Paletted::from_values(&values, Strategy::Biomes, self.biome_bits)
+        let values: Vec<i32> = (0..BLOCKS).map(|j| net(section.biome_at_block(j))).collect();
+        Paletted::from_values(&values, Strategy::BlockBiomes, self.biome_bits)
     }
 }
 
@@ -1662,7 +1660,7 @@ fn light_sections<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chunk::{MIN_Y, SECTIONS};
+    use crate::chunk::{BLOCK_BIOME_STRATEGY, MIN_Y, SECTIONS};
     use sunrise_core::nbt::JavaString;
     use sunrise_protocol::packets::play;
 
@@ -2218,7 +2216,10 @@ mod tests {
             &[names[1].clone(), names[0].clone()],
             Default::default(),
         );
-        let mut section = Section::default();
+        let mut section = Section {
+            biomes: sunrise_core::paletted::PalettedContainer::new(BLOCK_BIOME_STRATEGY, 0),
+            ..Section::default()
+        };
         assert_eq!(
             encoder.coder.biomes(&section),
             Paletted {
@@ -2227,12 +2228,24 @@ mod tests {
                 data: Vec::new()
             }
         );
+        let mut quart = Section::default();
+        quart.biomes.set(63, 1);
+        let mut expanded = [1; BLOCKS];
+        for y in 12..16 {
+            for z in 12..16 {
+                expanded[y * 256 + z * 16 + 12..y * 256 + z * 16 + 16].fill(0);
+            }
+        }
+        assert_eq!(
+            encoder.coder.biomes(&quart),
+            Paletted::from_values(&expanded, Strategy::BlockBiomes, 1)
+        );
         section.biomes.set(13, 1);
-        let mut expected = [1; BIOMES];
+        let mut expected = [1; BLOCKS];
         expected[13] = 0;
         assert_eq!(
             encoder.coder.biomes(&section),
-            Paletted::from_values(&expected, Strategy::Biomes, 1)
+            Paletted::from_values(&expected, Strategy::BlockBiomes, 1)
         );
         section.biomes.set(13, 0);
         assert_eq!(

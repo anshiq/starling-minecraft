@@ -67,6 +67,12 @@ pub trait PresentationSideGameExt<'__sg>: crate::game::SideGame<'__sg> {
         <Self::State as SideOps>::side_sync_pack_tag_ids(self)
     }
 
+    /// The packs' recipe ids (`recipe/<ns>:<path>` in the server's data store); none on a client.
+    #[inline(always)]
+    fn side_pack_recipe_ids(&self) -> Vec<String> {
+        <Self::State as SideOps>::side_pack_recipe_ids(self)
+    }
+
     #[inline(always)]
     fn side_sync_hub_clocks(&mut self, lp: &mut crate::game::Turn<Self::TurnSide>) {
         <Self::State as SideOps>::side_sync_hub_clocks(lp, self)
@@ -181,6 +187,7 @@ pub trait SideOps: Sized + crate::game::HasTurn {
     fn side_predicted_swing(game: &mut Self::Game<'_>);
     fn side_sound_event_names(game: &Self::Game<'_>) -> Vec<String>;
     fn side_sync_pack_tag_ids(game: &mut Self::Game<'_>);
+    fn side_pack_recipe_ids(game: &Self::Game<'_>) -> Vec<String>;
     fn side_sync_hub_clocks(lp: &mut crate::game::Turn<Self::TurnSide>, game: &mut Self::Game<'_>);
     fn side_has_singleplayer_server(game: &Self::Game<'_>) -> bool;
     fn side_is_published(game: &Self::Game<'_>) -> bool;

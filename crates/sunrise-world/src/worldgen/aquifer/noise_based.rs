@@ -1,4 +1,4 @@
-//! Stateful 26.3 underground fluid and pressure selection.
+//! Stateful 26.4 underground fluid and pressure selection.
 use super::{AquiferField, AquiferSamplers, FluidPicker, FluidStatus};
 use crate::registry::{BlockRegistry, BlockStateId};
 use sunrise_core::fast_hash::FxHashMap;
@@ -518,11 +518,13 @@ impl<P: FluidPicker, F: PositionalRandom, B: AquiferBlockStates> NoiseBasedAquif
             .try_reserve(volume.size())
             .map_err(|_| AquiferError::Allocation)?;
         let mut maximum = i32::MIN;
-        let mut index = 0;
-        for z in 0..sizes[1] {
-            for x in 0..sizes[0] {
+        // Vanilla reads the buffer at `indexUnchecked(x, 0, z)` in x-outer
+        // order; 26.4's flat layout is x-major, so a z-outer sequential read
+        // transposes the x/z surface values.
+        for x in 0..sizes[0] {
+            for z in 0..sizes[1] {
+                let index = volume.index([x as usize, 0, z as usize]).expect("in range");
                 let value = (self.surface_buffer[index] as f64).floor() as i32;
-                index += 1;
                 self.surfaces.insert(
                     ChunkPos::new(
                         low[0].wrapping_add(x).wrapping_shl(2),
@@ -595,7 +597,8 @@ impl<P: FluidPicker, F: PositionalRandom, B: AquiferBlockStates> NoiseBasedAquif
             self.surfaces
                 .try_reserve(volume.size())
                 .map_err(|_| AquiferError::Allocation)?;
-            let mut index = 0;
+            // The buffer is x-major in 26.4 (see `max_surface_level`): read each
+            // value at its own index.
             for dz in 0..miss_sz {
                 let bz = low[1]
                     .wrapping_add(miss_min_z)
@@ -606,8 +609,10 @@ impl<P: FluidPicker, F: PositionalRandom, B: AquiferBlockStates> NoiseBasedAquif
                         .wrapping_add(miss_min_x)
                         .wrapping_add(dx)
                         .wrapping_shl(2);
+                    let index = volume
+                        .index([dx as usize, 0, dz as usize])
+                        .expect("in range");
                     let value = (self.surface_buffer[index] as f64).floor() as i32;
-                    index += 1;
                     self.surfaces.insert(ChunkPos::new(bx, bz).pack(), value);
                     max_val = max_val.max(value);
                 }
@@ -1186,6 +1191,44 @@ mod tests {
             pattern(5, -1., 1.3),
             pattern(6, -90., 190.),
         ])
+    }
+
+    /// The constructor's surface volume buffer is x-major in 26.4:
+    /// `max_surface_level` must read each value at its own (x, z) index,
+    /// not sequentially in z-outer order (which transposes x/z).
+    #[test]
+    fn constructor_caches_surface_levels_at_their_own_coordinates() {
+        let registry = registry(&STATES);
+        let air = registry.default_state("minecraft:air").unwrap();
+        let water = registry.default_state("minecraft:water").unwrap();
+        let lava = registry.default_state("minecraft:lava").unwrap();
+        let mut context = SamplerContext::cached();
+        let volume = DensityVolume::new([48, 384, 16], [0, -64, 0], [1, 1, 1]).unwrap();
+        let aquifer = NoiseBasedAquifer::new(
+            samplers(),
+            GlobalFluidPicker::new(63, water, lava, air),
+            LegacyPositionalRandom::new(7),
+            RegistryAquiferBlockStates::new(&registry).unwrap(),
+            volume,
+            &mut context,
+        )
+        .unwrap();
+        let surface = Pattern {
+            salt: 6,
+            base: -90.,
+            span: 190.,
+        };
+        let mut seen = 0;
+        for (key, level) in aquifer.cached_surfaces() {
+            let point = ChunkPos::unpack(key);
+            let expected = (surface
+                .sample_value(&mut context, [point.x, 0, point.z])
+                .unwrap() as f64)
+                .floor() as i32;
+            assert_eq!(level, expected, "surface at {:?}", point);
+            seen += 1;
+        }
+        assert!(seen > 100, "{seen}");
     }
 
     /// The closest-cell search before the cell arrays, kept verbatim: a

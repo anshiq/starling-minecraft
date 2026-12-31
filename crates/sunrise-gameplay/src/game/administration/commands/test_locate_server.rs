@@ -26,6 +26,16 @@ impl crate::game::ServerGame<'_> {
             .collect(),
             _ => Vec::new(),
         };
+        // `Result.selectFromRegistry` (26.4): a selector matching no test
+        // instance fails the command before anything is searched or sent.
+        if selected.is_empty()
+            && let Some(Arg::Str(pattern)) = ctx.get("tests")
+        {
+            return Err(err(
+                "argument.resource_selector.not_found",
+                &[pattern, &"minecraft:test_instance"],
+            ));
+        }
         self.command_system_message(lp, Text::translate("commands.test.locate.started", &[]));
         let center = self.test_source_block(lp);
         let source_dim = lp.common.lv.dim();

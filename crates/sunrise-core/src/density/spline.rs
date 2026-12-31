@@ -6,12 +6,10 @@ pub enum SplineError {
     EmptyPoints,
     NestingTooDeep,
     MissingCoordinate,
-    NanConstant,
 }
 impl std::fmt::Display for SplineError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::NanConstant => "a compiled constant spline cannot be NaN",
             Self::EmptyPoints => "a multipoint spline requires at least one point",
             Self::NestingTooDeep => "spline nesting exceeds 256 levels",
             Self::MissingCoordinate => "spline coordinate has no density sampler",
@@ -69,20 +67,23 @@ impl<C: Copy> CubicSpline<C> {
             Self::Multipoint(node) => node,
         };
         let input = coordinate(node.coordinate)?;
-        // Vanilla binarySearch finds the first strictly greater location. Keep
-        // this search even for manually supplied unsorted or NaN locations.
-        let mut first = 0;
-        let mut remaining = node.points.len();
-        while remaining != 0 {
-            let half = remaining / 2;
-            let middle = first + half;
-            if input < node.points[middle].location {
-                remaining = half;
-            } else {
-                first = middle + 1;
-                remaining -= half + 1;
-            }
+        if input.is_nan() {
+            return Ok(f32::NAN);
         }
+        // 26.4 checks both ends first, then takes the first strictly greater
+        // inner location in encounter order (also for unsorted locations).
+        let len = node.points.len();
+        let first = if input <= node.points[0].location {
+            0
+        } else if input >= node.points[len - 1].location {
+            len
+        } else if len == 1 {
+            return Err(SampleError::InvalidSplineInterval);
+        } else {
+            (1..len - 1)
+                .find(|&i| input < node.points[i].location)
+                .unwrap_or(len - 1)
+        };
         if first == 0 || first == node.points.len() {
             let endpoint = if first == 0 { 0 } else { first - 1 };
             let point = &node.points[endpoint];
@@ -274,9 +275,6 @@ impl SplineSampler {
         spline: &CubicSpline,
         inputs: &[Arc<dyn DensitySampler>],
     ) -> Result<Self, SplineError> {
-        if matches!(spline, CubicSpline::Constant(value) if value.is_nan()) {
-            return Err(SplineError::NanConstant);
-        }
         let mut coordinates = Vec::new();
         let spline = spline.compile(inputs, &mut FxHashMap::default(), &mut coordinates)?; // LOOKUP
         Ok(Self {
@@ -321,9 +319,22 @@ impl DensitySampler for SplineSampler {
         check_exact_buffer(output, volume)?;
         let mut buffers: Vec<Option<Vec<f32>>> =
             (0..self.coordinates.len()).map(|_| None).collect();
+        // Vanilla's BufferSplineInput samples the first requested coordinate
+        // into the output buffer itself and reads its values back from there,
+        // so a failure mid-volume leaves that coordinate's values in the
+        // unwritten tail. Only indices from the current one on are read.
+        let mut output_coord: Option<usize> = None;
         let result = (|| {
-            for (index, value) in output.iter_mut().enumerate() {
-                *value = self.spline.sample(&mut |id| {
+            for index in 0..output.len() {
+                let value = self.spline.sample(&mut |id| {
+                    if Some(id) == output_coord {
+                        return Ok(output[index]);
+                    }
+                    if output_coord.is_none() {
+                        self.coordinates[id].sample_volume(context, output, volume)?;
+                        output_coord = Some(id);
+                        return Ok(output[index]);
+                    }
                     if buffers[id].is_none() {
                         let mut buffer = context.scratch.pop().unwrap_or_default();
                         buffer.resize(volume.size(), 0.0);
@@ -337,6 +348,7 @@ impl DensitySampler for SplineSampler {
                     }
                     Ok(buffers[id].as_ref().unwrap()[index])
                 })?;
+                output[index] = value;
             }
             Ok(())
         })();

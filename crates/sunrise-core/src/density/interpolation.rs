@@ -7,8 +7,9 @@ pub(super) struct CoarseGrid {
     pub(super) counts: [i32; 3],
 }
 
-/// Interpolation over a coarse density grid. Scalar queries and volume queries
-/// retain vanilla's distinct floating-point paths and child bulk calls.
+/// Linear `UpscaleFunction` interpolation over a coarse density grid. Scalar
+/// and volume queries retain vanilla's distinct floating-point paths and child
+/// bulk calls.
 #[derive(Clone, Debug)]
 pub struct InterpolatedSampler {
     input: Arc<dyn DensitySampler>,
@@ -26,10 +27,16 @@ impl InterpolatedSampler {
         cell_size_xz: i32,
         cell_size_y: i32,
     ) -> Result<Self, SampleError> {
-        if cell_size_xz <= 0 || cell_size_y <= 0 {
+        Self::new_axes(input, [cell_size_xz, cell_size_y, cell_size_xz])
+    }
+
+    pub fn new_axes(
+        input: Arc<dyn DensitySampler>,
+        cell_size: [i32; 3],
+    ) -> Result<Self, SampleError> {
+        if cell_size.iter().any(|&size| size <= 0) {
             return Err(DensityError::NonpositiveSteps.into());
         }
-        let cell_size = [cell_size_xz, cell_size_y, cell_size_xz];
         Ok(Self {
             pointwise_input: is_pointwise(&input),
             identity: None,
@@ -39,11 +46,78 @@ impl InterpolatedSampler {
         })
     }
 
+    /// Vanilla's exactly-aligned plans: the effective step (the cell size on a
+    /// single-sample axis) and the minimum are multiples of the cell size, so
+    /// every output sample along that axis is a lattice vertex.
+    fn aligned(&self, volume: DensityVolume) -> [bool; 3] {
+        std::array::from_fn(|i| {
+            let step = if volume.sizes()[i] == 1 {
+                self.cell_size[i]
+            } else {
+                volume.steps()[i]
+            };
+            step % self.cell_size[i] == 0 && volume.minimum()[i].rem_euclid(self.cell_size[i]) == 0
+        })
+    }
+
+    /// `PolymorphicUpscaler.fillCell` for one column at cell-local `x`, `z`:
+    /// blends X, then Z, and returns the column's `low` and Y `increment`.
+    /// `single_z` is a coarse grid with one Z sample.
+    fn cell_column(
+        &self,
+        corners: [f32; 8],
+        x: i32,
+        z: i32,
+        aligned: [bool; 3],
+        single_z: bool,
+    ) -> (f32, f32) {
+        let alpha_x = x as f32 / self.cell_size[0] as f32;
+        let alpha_z = z as f32 / self.cell_size[2] as f32;
+        // Along an exactly aligned axis every output point is a lattice
+        // vertex: vanilla's corner volume steps along the output points
+        // themselves, so the near corner is taken exactly and the far corner
+        // (which may not even be sampled in vanilla) never poisons the result
+        // through 0 * inf.
+        let (near_low, near_high, far_low, far_high) = if aligned[0] && x == 0 {
+            (corners[0], corners[2], corners[4], corners[6])
+        } else {
+            (
+                lerp(alpha_x, corners[0], corners[1]),
+                lerp(alpha_x, corners[2], corners[3]),
+                lerp(alpha_x, corners[4], corners[5]),
+                lerp(alpha_x, corners[6], corners[7]),
+            )
+        };
+        // Bulk Z evaluation is affine from the near layer when the Y plan is
+        // exactly aligned (the delegate's modeY is then NEAREST_NEIGHBOR,
+        // selecting its affine single-Y-layer loop), except when the coarse
+        // grid has a single Z sample: there the far corner is the clamped
+        // duplicate of the near one and the coefficient blend (which keeps a
+        // -0.0 near value) applies. Along an aligned Z axis the near layer is
+        // taken exactly at lattice points.
+        let (low, high) = if aligned[2] && z == 0 {
+            (near_low, near_high)
+        } else if !aligned[1] || (z == 0 && single_z) {
+            (
+                lerp(alpha_z, near_low, far_low),
+                lerp(alpha_z, near_high, far_high),
+            )
+        } else {
+            let inv_z = 1.0 / self.cell_size[2] as f32;
+            (
+                near_low + (far_low - near_low) * inv_z * z as f32,
+                near_high + (far_high - near_high) * inv_z * z as f32,
+            )
+        };
+        (low, (high - low) * self.inverse[1])
+    }
+
     fn sample_block_volume(
         &self,
         context: &mut SamplerContext,
         output: &mut [f32],
         volume: DensityVolume,
+        aligned: [bool; 3],
     ) -> Result<(), SampleError> {
         let minimum = volume.minimum();
         let maximum = volume.maximum();
@@ -79,14 +153,14 @@ impl InterpolatedSampler {
                     let xs = [x, next(x, size_x)];
                     // Corner bit 0 selects X, bit 2 Z (bit 1, Y, is added per cell).
                     let columns: [usize; 4] =
-                        std::array::from_fn(|i| (xs[i & 1] + zs[i >> 1] * size_x) * size_y);
+                        std::array::from_fn(|i| (zs[i >> 1] + xs[i & 1] * size_z) * size_y);
                     for y in 0..count_y {
                         let ys = [y, next(y, size_y)];
                         let corners = std::array::from_fn(|corner| {
                             samples[columns[(corner & 1) | ((corner >> 1) & 2)]
                                 + ys[(corner >> 1) & 1]]
                         });
-                        self.fill_cell(output, volume, coarse, [x, y, z], corners)?;
+                        self.fill_cell(output, volume, coarse, [x, y, z], corners, aligned)?;
                     }
                 }
             }
@@ -128,61 +202,55 @@ impl InterpolatedSampler {
             return false;
         };
         let [size_x, size_y, size_z] = sizes;
-        let [coarse_x, levels, _] = coarse.sizes();
-        let column = |x: usize, z: usize| &samples[(x + z * coarse_x) * levels..][..levels];
+        let [_, levels, coarse_z] = coarse.sizes();
+        let column = |x: usize, z: usize| &samples[(z + x * coarse_z) * levels..][..levels];
         for z in 0..size_z {
-            let alpha_z = (z % cell[2]) as f32 * self.inverse[2];
+            let alpha_z = (z % cell[2]) as f32 / self.cell_size[2] as f32;
             for x in (0..size_x).step_by(4) {
-                let alpha_x: [f32; 4] =
-                    std::array::from_fn(|lane| (x % cell[0] + lane) as f32 * self.inverse[0]);
+                let alpha_x: [f32; 4] = std::array::from_fn(|lane| {
+                    (x % cell[0] + lane) as f32 / self.cell_size[0] as f32
+                });
                 let (cell_x, cell_z) = (x / cell[0], z / cell[2]);
                 let (near_0, near_1) = (column(cell_x, cell_z), column(cell_x, cell_z + 1));
                 let (far_0, far_1) = (column(cell_x + 1, cell_z), column(cell_x + 1, cell_z + 1));
-                // `fill_cell`'s Z lerps at one level of corners, then its `low`.
-                let level = |y: usize| -> [f32; 4] {
-                    let near = lerp(alpha_z, near_0[y], near_1[y]);
-                    let far = lerp(alpha_z, far_0[y], far_1[y]);
-                    std::array::from_fn(|lane| lerp(alpha_x[lane], near, far))
+                // `PolymorphicUpscaler.fillCell` blends X, then Z, then
+                // evaluates each Y as `low + step * y`.
+                let y_step = if size_y == 1 {
+                    self.cell_size[1]
+                } else {
+                    volume.steps()[1]
                 };
-                let block = &mut output[(x + z * size_x) * size_y..][..4 * size_y];
-                let (a, rest) = block.split_at_mut(size_y);
-                let (b, rest) = rest.split_at_mut(size_y);
-                let (c, d) = rest.split_at_mut(size_y);
-                let cells = a.chunks_exact_mut(cell[1]).zip(b.chunks_exact_mut(cell[1]));
-                let cells = cells.zip(c.chunks_exact_mut(cell[1]).zip(d.chunks_exact_mut(cell[1])));
+                let y_aligned = (y_step % self.cell_size[1] == 0
+                    && volume.minimum()[1].rem_euclid(self.cell_size[1]) == 0)
+                    && (self.cell_size[1] == 1 || size_y == 1);
+                let affine_z = y_aligned && !(z % cell[2] == 0 && coarse.sizes()[2] == 1);
+                let inv_z = 1.0 / self.cell_size[2] as f32;
+                let level = |y: usize| -> [f32; 4] {
+                    let near: [f32; 4] =
+                        std::array::from_fn(|lane| lerp(alpha_x[lane], near_0[y], far_0[y]));
+                    let far: [f32; 4] =
+                        std::array::from_fn(|lane| lerp(alpha_x[lane], near_1[y], far_1[y]));
+                    std::array::from_fn(|lane| {
+                        if affine_z {
+                            near[lane] + (far[lane] - near[lane]) * inv_z * (z % cell[2]) as f32
+                        } else {
+                            lerp(alpha_z, near[lane], far[lane])
+                        }
+                    })
+                };
+                // Vanilla 26.4's layout puts X outermost: the four lanes are
+                // columns strided by size_z, not one contiguous block.
+                let col = |lane: usize| (z + (x + lane) * size_z) * size_y;
                 let mut bottom = level(0);
                 let mut cell_y = 0;
-                for ((a, b), (c, d)) in cells {
+                while (cell_y + 1) * cell[1] <= size_y {
                     let top = level(cell_y + 1);
                     let increment: [f32; 4] =
                         std::array::from_fn(|lane| (top[lane] - bottom[lane]) * self.inverse[1]);
-                    // `low + increment * start[1]`, the cell starting at its Y 0.
-                    let mut value: [f32; 4] =
-                        std::array::from_fn(|lane| bottom[lane] + increment[lane] * 0.0);
-                    let quads = a
-                        .as_chunks_mut::<4>()
-                        .0
-                        .iter_mut()
-                        .zip(b.as_chunks_mut::<4>().0);
-                    let quads = quads.zip(
-                        c.as_chunks_mut::<4>()
-                            .0
-                            .iter_mut()
-                            .zip(d.as_chunks_mut::<4>().0),
-                    );
-                    for ((a, b), (c, d)) in quads {
-                        let mut rows = [[0.0; 4]; 4];
-                        for row in &mut rows {
-                            *row = value;
-                            value = std::array::from_fn(|lane| value[lane] + increment[lane]);
-                        }
-                        for (lane, quad) in [a, b, c, d].into_iter().enumerate() {
-                            quad.copy_from_slice(&[
-                                rows[0][lane],
-                                rows[1][lane],
-                                rows[2][lane],
-                                rows[3][lane],
-                            ]);
+                    for local in 0..cell[1] {
+                        let y = cell_y * cell[1] + local;
+                        for lane in 0..4 {
+                            output[col(lane) + y] = bottom[lane] + increment[lane] * local as f32;
                         }
                     }
                     bottom = top;
@@ -194,15 +262,11 @@ impl InterpolatedSampler {
                     let top = level(cell_y + 1);
                     let increment: [f32; 4] =
                         std::array::from_fn(|lane| (top[lane] - bottom[lane]) * self.inverse[1]);
-                    let mut value: [f32; 4] =
-                        std::array::from_fn(|lane| bottom[lane] + increment[lane] * 0.0);
                     for y in full..size_y {
-                        for (lane, column) in
-                            [&mut *a, &mut *b, &mut *c, &mut *d].into_iter().enumerate()
-                        {
-                            column[y] = value[lane];
+                        let local_y = (y - full) as f32;
+                        for lane in 0..4 {
+                            output[col(lane) + y] = bottom[lane] + increment[lane] * local_y;
                         }
-                        value = std::array::from_fn(|lane| value[lane] + increment[lane]);
                     }
                 }
             }
@@ -252,9 +316,9 @@ impl InterpolatedSampler {
         // Missing Y runs of each column, as (column, first Y, length).
         let mut missing: Vec<(usize, usize, usize)> = Vec::new();
         let mut known = vec![false; sy];
-        for z in 0..sz {
-            for x in 0..sx {
-                let column = x + z * sx;
+        for x in 0..sx {
+            for z in 0..sz {
+                let column = z + x * sz;
                 let target = &mut samples[column * sy..(column + 1) * sy];
                 known.fill(false);
                 let position = [
@@ -283,7 +347,7 @@ impl InterpolatedSampler {
                     if px >= volume.sizes()[0] || pz >= volume.sizes()[2] {
                         continue;
                     }
-                    let source_column = (px + pz * volume.sizes()[0]) * volume.sizes()[1];
+                    let source_column = (pz + px * volume.sizes()[2]) * volume.sizes()[1];
                     // Coarse Y index y is piece Y index y + offset.
                     let offset = relative[1] / step(1);
                     for (y, value) in target.iter_mut().enumerate() {
@@ -344,7 +408,7 @@ impl InterpolatedSampler {
             }
         } else {
             for &(column, start, length) in &missing {
-                let (x, z) = (column % sx, column / sx);
+                let (x, z) = (column / sz, column % sz);
                 let volume = DensityVolume::new(
                     [1, length as i32, 1],
                     [
@@ -372,6 +436,7 @@ impl InterpolatedSampler {
         coarse: DensityVolume,
         cell: [usize; 3],
         corners: [f32; 8],
+        aligned: [bool; 3],
     ) -> Result<(), SampleError> {
         let offset: [i32; 3] = std::array::from_fn(|i| {
             coarse.minimum()[i]
@@ -389,18 +454,10 @@ impl InterpolatedSampler {
         }
         let length = (end[1] - start[1] + 1) as usize;
         let output_len = output.len();
+        let single_z = coarse.sizes()[2] == 1;
         for z in start[2]..=end[2] {
-            let alpha_z = z as f32 * self.inverse[2];
-            let z00 = lerp(alpha_z, corners[0], corners[4]);
-            let z01 = lerp(alpha_z, corners[2], corners[6]);
-            let z10 = lerp(alpha_z, corners[1], corners[5]);
-            let z11 = lerp(alpha_z, corners[3], corners[7]);
             let column = |x: i32| {
-                let alpha_x = x as f32 * self.inverse[0];
-                let low = lerp(alpha_x, z00, z10);
-                let high = lerp(alpha_x, z01, z11);
-                let increment = (high - low) * self.inverse[1];
-                let value = low + increment * start[1] as f32;
+                let (low, increment) = self.cell_column(corners, x, z, aligned, single_z);
                 let index = volume
                     .index([
                         offset[0].wrapping_add(x) as usize,
@@ -412,33 +469,30 @@ impl InterpolatedSampler {
                             .checked_add(length)
                             .is_some_and(|end| end <= output_len)
                     });
-                (index, value, increment)
+                (index, low, increment)
             };
             // A row four columns wide (a whole cell) runs its columns' independent
-            // repeated-addition chains side by side, so their additions overlap.
+            // Y evaluations side by side.
             if end[0] - start[0] == 3 {
                 let columns: [_; 4] = std::array::from_fn(|i| column(start[0] + i as i32));
                 if let Some(rows) = four_columns(output, columns.map(|(index, ..)| index), length) {
-                    let mut values = columns.map(|(_, value, _)| value);
+                    let lows = columns.map(|(_, low, _)| low);
                     let increments = columns.map(|(.., increment)| increment);
                     let [a, b, c, d] = rows;
                     for y in 0..length {
-                        [a[y], b[y], c[y], d[y]] = values;
-                        for (value, increment) in values.iter_mut().zip(increments) {
-                            *value += increment;
-                        }
+                        let local_y = start[1] + y as i32;
+                        [a[y], b[y], c[y], d[y]] = std::array::from_fn(|lane| {
+                            y_value(lows[lane], increments[lane], local_y, aligned[1])
+                        });
                     }
                     continue;
                 }
             }
             for x in start[0]..=end[0] {
-                let (index, mut value, increment) = column(x);
+                let (index, low, increment) = column(x);
                 let index = index.ok_or(DensityError::VolumeTooLarge)?;
-                for output in &mut output[index..index + length] {
-                    *output = value;
-                    // Repeated addition is observable: multiplication by the
-                    // current Y offset does not have the same rounding.
-                    value += increment;
+                for (y, output) in output[index..index + length].iter_mut().enumerate() {
+                    *output = y_value(low, increment, start[1] + y as i32, aligned[1]);
                 }
             }
         }
@@ -458,10 +512,7 @@ impl InterpolatedSampler {
                     .checked_add(volume.sizes()[i] as i32 - 1)
                     .is_none()
             })
-            || (0..3).all(|i| {
-                (volume.steps()[i] == self.cell_size[i] || volume.sizes()[i] == 1)
-                    && volume.minimum()[i].rem_euclid(self.cell_size[i]) == 0
-            })
+            || self.aligned(volume).iter().all(|&a| a)
         {
             return Ok(None);
         }
@@ -515,7 +566,7 @@ impl InterpolatedSampler {
                 .wrapping_sub(first_z)) as usize;
             let gz1 = next(gz, cz);
             for x in 0..vx {
-                let col_base = (x + z * vx) * v_words;
+                let col_base = (z + x * vz) * v_words;
                 let mut coarse_y = [0u64; MAX_MASK_WORDS];
                 let mut col_any = false;
                 for w in 0..v_words {
@@ -550,7 +601,7 @@ impl InterpolatedSampler {
                     .wrapping_sub(first_x)) as usize;
                 let gx1 = next(gx, cx);
                 for (cgx, cgz) in [(gx, gz), (gx1, gz), (gx, gz1), (gx1, gz1)] {
-                    let dst = (cgx + cgz * cx) * c_words;
+                    let dst = (cgz + cgx * cz) * c_words;
                     for cw in 0..c_words {
                         coarse_needed[dst + cw] |= coarse_y[cw];
                     }
@@ -631,13 +682,13 @@ impl InterpolatedSampler {
             .div_euclid(self.cell_size[2])
             .wrapping_sub(grid.first[2]) as usize;
         let lz = world_z.rem_euclid(self.cell_size[2]);
-        let alpha_x = lx as f32 * self.inverse[0];
-        let alpha_z = lz as f32 * self.inverse[2];
+        let aligned = self.aligned(volume);
+        let single_z = size_z == 1;
         let next = |index: usize, size: usize| (index + 1).min(size - 1);
         let xs = [cx, next(cx, size_x)];
         let zs = [cz, next(cz, size_z)];
         let columns: [usize; 4] =
-            std::array::from_fn(|i| (xs[i & 1] + zs[i >> 1] * size_x) * size_y);
+            std::array::from_fn(|i| (zs[i >> 1] + xs[i & 1] * size_z) * size_y);
         let coarse_min_y = grid.coarse.minimum()[1];
         let cell_y = self.cell_size[1];
         let vy_i32 = vy as i32;
@@ -661,17 +712,9 @@ impl InterpolatedSampler {
             let c: [f32; 8] = std::array::from_fn(|corner| {
                 coarse_samples[columns[(corner & 1) | ((corner >> 1) & 2)] + ys[(corner >> 1) & 1]]
             });
-            let z00 = lerp(alpha_z, c[0], c[4]);
-            let z01 = lerp(alpha_z, c[2], c[6]);
-            let z10 = lerp(alpha_z, c[1], c[5]);
-            let z11 = lerp(alpha_z, c[3], c[7]);
-            let low = lerp(alpha_x, z00, z10);
-            let high = lerp(alpha_x, z01, z11);
-            let increment = (high - low) * self.inverse[1];
-            let mut value = low + increment * start_y as f32;
-            for slot in &mut out_col[y_out..y_out + length] {
-                *slot = value;
-                value += increment;
+            let (low, increment) = self.cell_column(c, lx, lz, aligned, single_z);
+            for (y, slot) in out_col[y_out..y_out + length].iter_mut().enumerate() {
+                *slot = y_value(low, increment, start_y + y as i32, aligned[1]);
             }
         }
     }
@@ -727,7 +770,17 @@ fn four_columns(
 }
 
 fn lerp(alpha: f32, first: f32, second: f32) -> f32 {
-    first + alpha * (second - first)
+    (1.0 - alpha) * first + alpha * second
+}
+
+/// `PolymorphicUpscaler` evaluates each Y as `low + step * y` (26.3 added the
+/// step repeatedly); an exactly aligned Y axis takes `low` itself at its vertex.
+fn y_value(low: f32, increment: f32, local_y: i32, aligned_y: bool) -> f32 {
+    if aligned_y && local_y == 0 {
+        low
+    } else {
+        low + increment * local_y as f32
+    }
 }
 impl DensitySampler for InterpolatedSampler {
     fn fused_node(&self) -> Option<FusedNode<'_>> {
@@ -755,18 +808,15 @@ impl DensitySampler for InterpolatedSampler {
             self.input.sample_volume(context, corners, volume)?;
             let alpha: [f32; 3] =
                 std::array::from_fn(|i| remainder[i] as f32 / self.cell_size[i] as f32);
-            // Samples use Y-innermost storage; interpolation blends X, Y, Z.
-            let xy0 = lerp(
-                alpha[1],
-                lerp(alpha[0], corners[0], corners[2]),
-                lerp(alpha[0], corners[1], corners[3]),
-            );
-            let xy1 = lerp(
-                alpha[1],
-                lerp(alpha[0], corners[4], corners[6]),
-                lerp(alpha[0], corners[5], corners[7]),
-            );
-            Ok(lerp(alpha[2], xy0, xy1))
+            // The corners are in the volume's X-major layout (Y innermost);
+            // `PolymorphicUpscaler.upscaleValue` blends X, then Z, then Y.
+            let x00 = lerp(alpha[0], corners[0], corners[4]);
+            let x10 = lerp(alpha[0], corners[1], corners[5]);
+            let x01 = lerp(alpha[0], corners[2], corners[6]);
+            let x11 = lerp(alpha[0], corners[3], corners[7]);
+            let z0 = lerp(alpha[2], x00, x01);
+            let z1 = lerp(alpha[2], x10, x11);
+            Ok(lerp(alpha[1], z0, z1))
         })
     }
     fn sample_volume(
@@ -788,10 +838,10 @@ impl DensitySampler for InterpolatedSampler {
                 Ok(())
             });
         }
-        if (0..3).all(|i| {
-            (volume.steps()[i] == self.cell_size[i] || volume.sizes()[i] == 1)
-                && volume.minimum()[i].rem_euclid(self.cell_size[i]) == 0
-        }) {
+        // Every output sample a lattice vertex: the input is sampled directly
+        // into the output buffer.
+        let aligned = self.aligned(volume);
+        if aligned.iter().all(|&a| a) {
             self.input.sample_volume(context, output, volume)?;
             if let (true, Some(key)) = (
                 self.pointwise_input && volume.steps() == self.cell_size,
@@ -810,17 +860,53 @@ impl DensitySampler for InterpolatedSampler {
             return Ok(());
         }
         if volume.steps() == [1; 3] {
-            return self.sample_block_volume(context, output, volume);
+            return self.sample_block_volume(context, output, volume, aligned);
         }
         // The reference evaluates the complete block-resolution bounding volume
-        // before selecting strided samples, including trailing unsampled blocks.
+        // through the last selected sample before selecting strided samples.
         let dense = DensityVolume::new(
-            std::array::from_fn(|i| (volume.sizes()[i] as i32).wrapping_mul(volume.steps()[i])),
+            std::array::from_fn(|i| {
+                (volume.sizes()[i] as i32 - 1)
+                    .wrapping_mul(volume.steps()[i])
+                    .wrapping_add(1)
+            }),
             volume.minimum(),
             [1; 3],
         )?;
+        // Vanilla's fallback (some axis plan null) re-plans over the dense
+        // corner volume, so alignment there follows the dense volume; the
+        // direct path keeps the output volume's plans. `planUpsample`
+        // nulls an unaligned axis when the cell size is not a multiple of
+        // the effective step, and also when the minimum's offset within
+        // its cell is not a multiple of the step (unless the step is 1
+        // or the axis has a single sample).
+        let fallback = (0..3).any(|i| {
+            let step = if volume.sizes()[i] == 1 {
+                self.cell_size[i]
+            } else {
+                volume.steps()[i]
+            };
+            !aligned[i]
+                && (self.cell_size[i] % step != 0
+                    || (volume.sizes()[i] != 1
+                        && step != 1
+                        && volume.minimum()[i].rem_euclid(self.cell_size[i]) % step != 0))
+        });
+        let aligned = if fallback {
+            std::array::from_fn(|i| {
+                let step = if dense.sizes()[i] == 1 {
+                    self.cell_size[i]
+                } else {
+                    dense.steps()[i]
+                };
+                step % self.cell_size[i] == 0
+                    && dense.minimum()[i].rem_euclid(self.cell_size[i]) == 0
+            })
+        } else {
+            aligned
+        };
         context.with_buffer(dense.size(), |context, samples| {
-            self.sample_block_volume(context, samples, dense)?;
+            self.sample_block_volume(context, samples, dense, aligned)?;
             let [sx, sy, sz] = volume.sizes();
             for z in 0..sz {
                 for x in 0..sx {
@@ -828,7 +914,7 @@ impl DensitySampler for InterpolatedSampler {
                         let source = dense.index(std::array::from_fn(|i| {
                             [x, y, z][i] * volume.steps()[i] as usize
                         }));
-                        output[(x + z * sx) * sy + y] = samples[source.unwrap()];
+                        output[(z + x * sz) * sy + y] = samples[source.unwrap()];
                     }
                 }
             }
@@ -854,6 +940,7 @@ impl DensitySampler for InterpolatedSampler {
             return self.sample_volume(context, output, volume);
         }
         let (coarse_needed, any_needed) = self.project_coarse_needed(volume, &grid, needed);
+        let aligned = self.aligned(volume);
         context.with_buffer(coarse.size(), |context, samples| {
             if !any_needed {
                 self.input
@@ -875,14 +962,14 @@ impl DensitySampler for InterpolatedSampler {
                 for x in 0..count_x {
                     let xs = [x, next(x, size_x)];
                     let columns: [usize; 4] =
-                        std::array::from_fn(|i| (xs[i & 1] + zs[i >> 1] * size_x) * size_y);
+                        std::array::from_fn(|i| (zs[i >> 1] + xs[i & 1] * size_z) * size_y);
                     for y in 0..count_y {
                         let ys = [y, next(y, size_y)];
                         let corners = std::array::from_fn(|corner| {
                             samples[columns[(corner & 1) | ((corner >> 1) & 2)]
                                 + ys[(corner >> 1) & 1]]
                         });
-                        self.fill_cell(output, volume, coarse, [x, y, z], corners)?;
+                        self.fill_cell(output, volume, coarse, [x, y, z], corners, aligned)?;
                     }
                 }
             }
@@ -936,12 +1023,12 @@ mod tests {
         }
     }
 
-    /// Vanilla's `InterpolatedFunction.Sampler.sampleWithBlockStep` and `fillCell`,
-    /// transcribed (it carries a cell's top corners over to the next cell up; they
-    /// are the same samples read again here).
+    /// Vanilla 26.4's `PolymorphicUpscaler.fillCell` for linear axes,
+    /// transcribed (it carries a cell's top corners over to the next cell up;
+    /// they are the same samples read again here).
     fn vanilla(cell_xz: i32, cell_y: i32, volume: DensityVolume) -> Vec<f32> {
         let size = [cell_xz, cell_y, cell_xz];
-        let (xz_inv, y_inv) = (1.0 / cell_xz as f32, 1.0 / cell_y as f32);
+        let y_inv = 1.0 / cell_y as f32;
         let (min, max) = (volume.minimum(), volume.maximum());
         let first: [i32; 3] = std::array::from_fn(|i| min[i].div_euclid(size[i]));
         let count: [i32; 3] = std::array::from_fn(|i| max[i].div_euclid(size[i]) - first[i] + 1);
@@ -954,7 +1041,7 @@ mod tests {
                 (first[2] + z) * size[2],
             ])
         };
-        let lerp = |delta: f32, start: f32, end: f32| start + delta * (end - start);
+        let lerp = |delta: f32, start: f32, end: f32| (1.0 - delta) * start + delta * end;
         let sizes = volume.sizes().map(|size| size as i32);
         let mut output = vec![f32::NAN; volume.size()];
         for cell_z in 0..count[2] {
@@ -984,24 +1071,24 @@ mod tests {
                     });
                     let lo = out.map(|out| 0.max(-out));
                     let hi: [i32; 3] = std::array::from_fn(|i| size[i].min(sizes[i] - out[i]) - 1);
-                    for z in lo[2]..=hi[2] {
-                        let alpha_z = z as f32 * xz_inv;
-                        let v00_ = lerp(alpha_z, v000, v001);
-                        let v01_ = lerp(alpha_z, v010, v011);
-                        let v10_ = lerp(alpha_z, v100, v101);
-                        let v11_ = lerp(alpha_z, v110, v111);
-                        for x in lo[0]..=hi[0] {
-                            let alpha_x = x as f32 * xz_inv;
-                            let v_0_ = lerp(alpha_x, v00_, v10_);
-                            let v_1_ = lerp(alpha_x, v01_, v11_);
-                            let step = (v_1_ - v_0_) * y_inv;
-                            let mut value = v_0_ + step * lo[1] as f32;
+                    for x in lo[0]..=hi[0] {
+                        let alpha_x = x as f32 / cell_xz as f32;
+                        let v0_ = lerp(alpha_x, v000, v100);
+                        let v1_ = lerp(alpha_x, v010, v110);
+                        let v2_ = lerp(alpha_x, v001, v101);
+                        let v3_ = lerp(alpha_x, v011, v111);
+                        for z in lo[2]..=hi[2] {
+                            let alpha_z = z as f32 / cell_xz as f32;
+                            let low = lerp(alpha_z, v0_, v2_);
+                            let high = lerp(alpha_z, v1_, v3_);
+                            let step = (high - low) * y_inv;
                             let at = [out[0] + x, out[1] + lo[1], out[2] + z].map(|v| v as usize);
                             let index = volume.index(at).unwrap();
                             let length = (hi[1] - lo[1] + 1) as usize;
-                            for slot in &mut output[index..index + length] {
-                                *slot = value;
-                                value += step;
+                            for (offset, slot) in
+                                output[index..index + length].iter_mut().enumerate()
+                            {
+                                *slot = low + step * (lo[1] + offset as i32) as f32;
                             }
                         }
                     }

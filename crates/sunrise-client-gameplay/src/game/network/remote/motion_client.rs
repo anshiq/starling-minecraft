@@ -491,6 +491,31 @@ impl crate::game::ClientGame<'_> {
         }
     }
 
+    /// `ClientPacketListener.handleAddEntityMotion`: `lerpMotion` of the entity's own motion plus
+    /// `impulse`. An entity this client doesn't know is left alone.
+    pub(in crate::game::client_side) fn remote_add_motion(
+        &mut self,
+        lp: &mut crate::game::ClientTurn,
+        id: i32,
+        impulse: [f64; 3],
+    ) {
+        let Some(current) = self
+            .client
+            .replicas
+            .key_by_wire_i32(id)
+            .and_then(|key| self.client.replica_store.base(key))
+            .map(|base| base.velocity)
+        else {
+            return;
+        };
+        let velocity = [
+            current.x + impulse[0],
+            current.y + impulse[1],
+            current.z + impulse[2],
+        ];
+        self.remote_motion(lp, id, velocity);
+    }
+
     /// `move_entity` with an explicit old pose (`setValuesFromPositionPacket`'s snapped old pose).
     pub(in crate::game) fn move_entity_with_old(
         &mut self,

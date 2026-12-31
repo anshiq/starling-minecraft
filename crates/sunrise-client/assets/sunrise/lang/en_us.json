@@ -573,5 +573,7 @@
   "sunrise.shaders.iris_compat.row": "%s (Iris compatibility)",
   "sunrise.shaders.iris_compat.runs": "It runs with Iris compatibility.",
   "sunrise.title.not_affiliated": "Not affiliated with Mojang or Microsoft",
-  "sunrise.title.playing_offline": "Playing offline"
+  "sunrise.title.playing_offline": "Playing offline",
+  "narration.recipe.grid_position": "Column %s, row %s",
+  "narration.recipe.overlay_hint": "Escape closes it"
 }

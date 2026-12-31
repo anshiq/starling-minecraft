@@ -297,6 +297,8 @@ classes! {
     Slime = "SlimeBlock" => "sunrise:class/slime",
     HeavyCore = "HeavyCoreBlock" => "sunrise:class/heavy_core",
     CryingObsidian = "CryingObsidianBlock" => "sunrise:class/crying_obsidian",
+    Icicle = "IcicleBlock" => "sunrise:class/icicle",
+    AbstractCrystalCluster = "AbstractCrystalClusterBlock" => "sunrise:class/abstract_crystal_cluster",
 }
 
 /// Java interfaces Sunrise's port consults through `instanceof`.

@@ -4,7 +4,7 @@
 //! change to generation or meshing shows as time per column and per section.
 //!
 //!     cargo run --release -p sunrise-client --example chunk_load_bench -- \
-//!         .local/sunrise-client/26.3 [--seed 1234] [--center CX CZ] [--radius 8]
+//!         .local/sunrise-client/26.4 [--seed 1234] [--center CX CZ] [--radius 8]
 //!         [--threads N] [--rounds 3] [--mesh-threads N] [--json out.json]
 //!
 //! The default centre is the village of `tools/perf_bench.py`. The generation

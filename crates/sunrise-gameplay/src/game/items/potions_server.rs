@@ -286,7 +286,7 @@ impl crate::game::ServerGame<'_> {
             // vanilla tag check.
             _ => {
                 let tags = &self.items().entity_type_tags;
-                mob_can_be_affected(tags, kind, tags.slot(kind), effect)
+                mob_can_be_affected(tags, kind, effect)
             }
         }
     }
@@ -836,6 +836,14 @@ impl crate::game::ServerGame<'_> {
                         1.0,
                     );
                     self.finish_guest_damage(lp);
+                }
+            }
+            EffectAction::Freeze => {
+                // FreezingMobEffect.applyEffectTick -> Entity.freezeForTicks(1),
+                // which asks canFreeze (not on fire, no freeze-immune wearables).
+                if p.can_freeze() {
+                    p.ticks_frozen = (p.ticks_frozen + 1)
+                        .min(sunrise_sim::motion::PlayerMotion::TICKS_REQUIRED_TO_FREEZE);
                 }
             }
             EffectAction::Exhaust(amount) => {
@@ -2153,10 +2161,9 @@ impl crate::game::ServerGame<'_> {
     ) -> bool {
         if !mod_api::__private::listened(mod_api::HookId::MobEffectApplicable) {
             let tags = &self.items().entity_type_tags;
-            let slot = tags.slot("minecraft:player");
             return effects
                 .iter()
-                .any(|effect| mob_can_be_affected(tags, "minecraft:player", slot, effect.id));
+                .any(|effect| mob_can_be_affected(tags, "minecraft:player", effect.id));
         }
         let ask = |game: &mut Self, lp: &mut crate::game::server_side::ServerTurn| {
             effects.iter().any(|effect| {
@@ -2630,39 +2637,26 @@ pub(in crate::game) fn mob_effect_id(id: &str) -> Option<&'static str> {
     brewing::effect(id).map(|e| brewing::namespaced(e.id))
 }
 
-/// `LivingEntity.canBeAffected` with the mob overrides (`WitherBoss` and
-/// `WitherSkeleton` shrug off wither, `Spider` and `AbstractNautilus` poison,
-/// `Parched` weakness): the immune-to-infested and immune-to-oozing tags
-/// decide first, then the tag of mobs that ignore poison and regeneration.
-/// `WitherBoss.addEffect` refusing everything is `Mob::add_effect`'s: a cloud
-/// still takes the wither as a victim (`AreaEffectCloud` asks `canBeAffected`),
-/// so its instant effects land and it shrinks.
+/// `LivingEntity.canBeAffected`: each effect with an `immune_to_*` entity tag
+/// is refused to the kinds in that tag (infested, freezing, oozing,
+/// regeneration, poison, wither, weakness). The mobs' own overrides moved
+/// into these tags in 26.4. `WitherBoss.addEffect` refusing everything is
+/// `Mob::add_effect`'s: a cloud still takes the wither as a victim
+/// (`AreaEffectCloud` asks `canBeAffected`), so its instant effects land and
+/// it shrinks.
 pub(in crate::game) fn mob_can_be_affected(
     tags: &sunrise_items::items::EntityTypeTags,
     kind: &str,
-    slot: Option<usize>,
     effect: &str,
 ) -> bool {
-    use sunrise_items::items::EntityTypeTags;
     let effect = effect.trim_start_matches("minecraft:");
-    let overridden = match kind.trim_start_matches("minecraft:") {
-        "wither" | "wither_skeleton" => effect == "wither",
-        "spider" | "cave_spider" | "nautilus" | "zombie_nautilus" => effect == "poison",
-        "parched" => effect == "weakness",
-        _ => false,
+    let kind = kind.trim_start_matches("minecraft:");
+    let tag = match effect {
+        "infested" | "freezing" | "oozing" | "regeneration" | "poison" | "wither"
+        | "weakness" => format!("minecraft:immune_to_{effect}"),
+        _ => return true,
     };
-    if overridden {
-        return false;
-    }
-    let in_tag = |flag| tags.has_bit(slot, flag);
-    if in_tag(EntityTypeTags::IMMUNE_TO_INFESTED) {
-        effect != "infested"
-    } else if in_tag(EntityTypeTags::IMMUNE_TO_OOZING) {
-        effect != "oozing"
-    } else {
-        !in_tag(EntityTypeTags::IGNORES_POISON_AND_REGEN)
-            || (effect != "regeneration" && effect != "poison")
-    }
+    !tags.contains(&tag, &format!("minecraft:{kind}"))
 }
 
 /// `ThrownSplashPotion.onHitAsPotion`: the squared distance from the potion's
@@ -2808,12 +2802,13 @@ fn mob_alive(lp: &crate::game::server_side::ServerTurn, id: u32) -> bool {
 }
 
 /// `MobEffect.withSoundOnAdded`: the sound `onEffectAdded` plays when the
-/// effect is new on an entity (`MobEffects`: the three omens).
+/// effect is new on an entity (`MobEffects`: the three omens and freezing).
 pub(in crate::game) fn sound_on_added(effect: &str) -> Option<&'static str> {
     match effect.strip_prefix("minecraft:").unwrap_or(effect) {
         "bad_omen" => Some("minecraft:event.mob_effect.bad_omen"),
         "trial_omen" => Some("minecraft:event.mob_effect.trial_omen"),
         "raid_omen" => Some("minecraft:event.mob_effect.raid_omen"),
+        "freezing" => Some("minecraft:event.mob_effect.freezing"),
         _ => None,
     }
 }

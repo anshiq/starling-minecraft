@@ -128,7 +128,9 @@ pub enum RadialAction {
 #[cfg(test)]
 const SUNRISE: &str = "sunrise:";
 /// Ids a slot was saved under before, and the action each is now.
-const ALIASES: [(&str, RadialAction); 2] = [
+const ALIASES: [(&str, RadialAction); 3] = [
+    // 26.4 renamed the vanilla mapping to `key.otherPlayers`.
+    ("key.socialInteractions", RadialAction::SocialInteractions),
     (
         crate::gamepad::HOTBAR_PREVIOUS,
         RadialAction::HotbarPrevious,
@@ -179,7 +181,7 @@ impl RadialAction {
             Self::Screenshot => "key.screenshot",
             Self::ToggleGui => "key.toggleGui",
             Self::SmoothCamera => "key.smoothCamera",
-            Self::SocialInteractions => "key.socialInteractions",
+            Self::SocialInteractions => "key.otherPlayers",
             Self::HotbarPrevious => crate::gamepad::HOTBAR_PREVIOUS,
             Self::HotbarNext => crate::gamepad::HOTBAR_NEXT,
             Self::Fullscreen => "key.fullscreen",

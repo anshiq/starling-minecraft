@@ -304,7 +304,7 @@ pub fn decode_component(id: &str, t: &Tag, reg: &Registries) -> Result<(), Strin
                 {
                     Ok(())
                 } else {
-                    Err(format!("Unknown element name:{}", name.to_string_lossy()))
+                    Err(format!("Unknown element name: {}", name.to_string_lossy()))
                 }
             }
             _ => Err("Not a string".into()),
@@ -546,7 +546,7 @@ fn dye_color(t: &Tag) -> Result<&'static str, String> {
         .iter()
         .find(|(name, _)| value.0.iter().copied().eq(name.encode_utf16()))
         .map(|(name, _)| *name)
-        .ok_or_else(|| format!("Unknown element name:{}", value.to_string_lossy()))
+        .ok_or_else(|| format!("Unknown element name: {}", value.to_string_lossy()))
 }
 /// `ItemEnchantments.CODEC`: registry keys and boxed-number levels in 1..=255.
 /// `UnboundedMapCodec` reports failed entries; commands do not retain its partial map.
@@ -560,7 +560,7 @@ fn string_enum(t: &Tag, names: &[&str]) -> Result<(), String> {
     {
         Ok(())
     } else {
-        Err(format!("Unknown element name:{}", value.to_string_lossy()))
+        Err(format!("Unknown element name: {}", value.to_string_lossy()))
     }
 }
 fn use_cooldown(value: &Tag) -> Result<Tag, String> {
@@ -1428,10 +1428,14 @@ fn tooltip_display(value: &Tag, reg: &Registries) -> Result<Tag, String> {
             hidden.push(tag);
         }
     }
-    Ok(Tag::compound([
-        ("hide_tooltip", Tag::Byte(i8::from(display.hide_tooltip))),
-        ("hidden_components", Tag::List(hidden)),
-    ]))
+    // As the codec's `optionalFieldOf`, a default `split_lines` stays out.
+    let mut fields = Vec::new();
+    if !display.split_lines {
+        fields.push(("split_lines", Tag::Byte(0)));
+    }
+    fields.push(("hide_tooltip", Tag::Byte(i8::from(display.hide_tooltip))));
+    fields.push(("hidden_components", Tag::List(hidden)));
+    Ok(Tag::compound(fields))
 }
 
 /// `SeededContainerLoot.CODEC`: a resource key (not a registry lookup) and a long.
@@ -1659,6 +1663,22 @@ mod tests {
                 ])
             );
         }
+        // 26.4's `split_lines` (default true) stays out unless it is false.
+        assert_eq!(
+            decode(&Tag::compound([("split_lines", Tag::Byte(1))])).unwrap(),
+            Tag::compound([
+                ("hide_tooltip", Tag::Byte(0)),
+                ("hidden_components", Tag::List(vec![]))
+            ])
+        );
+        assert_eq!(
+            decode(&Tag::compound([("split_lines", Tag::Byte(0))])).unwrap(),
+            Tag::compound([
+                ("split_lines", Tag::Byte(0)),
+                ("hide_tooltip", Tag::Byte(0)),
+                ("hidden_components", Tag::List(vec![]))
+            ])
+        );
         let expected = Tag::compound([
             ("hide_tooltip", Tag::Byte(0)),
             (
@@ -1707,6 +1727,7 @@ mod tests {
             Tag::Byte(0),
             Tag::compound([("hide_tooltip", Tag::String("true".into()))]),
             Tag::compound([("hide_tooltip", Tag::Compound(Default::default()))]),
+            Tag::compound([("split_lines", Tag::String("true".into()))]),
             Tag::compound([("hidden_components", Tag::String("damage".into()))]),
             Tag::compound([("hidden_components", Tag::List(vec![Tag::Int(1)]))]),
             Tag::compound([("hidden_components", Tag::ByteArray(vec![1]))]),
@@ -1905,7 +1926,7 @@ mod tests {
                     &Tag::String(name.into()),
                     &registry
                 ),
-                Err(format!("Unknown element name:{name}"))
+                Err(format!("Unknown element name: {name}"))
             );
         }
         for units in [vec![0xd800], vec![114, 101, 100, 0xdc00]] {

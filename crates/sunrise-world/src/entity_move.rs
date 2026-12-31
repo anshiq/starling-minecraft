@@ -1,4 +1,6 @@
-//! Entity.move ordering around collision, support, landing and movement effects.
+//! Entity.move ordering around collision, support and movement effects. Fall
+//! damage is no longer part of the move since 26.4: it runs from
+//! `applyEffectsFromBlocks` (see `fall_damage`).
 use crate::{movement_emission::MovementEmission, registry::BlockStateId};
 use std::collections::VecDeque;
 use sunrise_core::{geometry::Vec3, position::BlockPos};
@@ -68,11 +70,6 @@ pub trait EntityMoveWorld {
     fn set_velocity(&mut self, value: Vec3) -> Result<(), Self::Error>;
     fn back_off_edge(&mut self, movement: Vec3, mover: MoverType) -> Result<Vec3, Self::Error>;
     fn collide(&mut self, movement: Vec3) -> Result<Vec3, Self::Error>;
-    fn fall_distance(&self) -> f64;
-    /// FALLDAMAGE_RESETTING blocks and WATER fluids, entity collision context.
-    /// Return true for a non-MISS hit.
-    fn fall_reset_clip(&mut self, from: Vec3, to: Vec3) -> Result<bool, Self::Error>;
-    fn reset_fall_distance(&mut self) -> Result<(), Self::Error>;
     fn movement_history(&mut self) -> &mut MovementHistory;
     fn locally_authoritative(&mut self) -> Result<bool, Self::Error>;
     fn set_on_ground_with_movement(
@@ -84,15 +81,6 @@ pub trait EntityMoveWorld {
     fn minor_horizontal_collision(&mut self, movement: Vec3) -> Result<bool, Self::Error>;
     fn legacy_on_position(&mut self) -> Result<BlockPos, Self::Error>;
     fn block_state(&mut self, p: BlockPos) -> Result<BlockStateId, Self::Error>;
-    fn on_ground(&mut self) -> Result<bool, Self::Error>;
-    fn check_fall_damage(
-        &mut self,
-        dy: f64,
-        on_ground: bool,
-        state: BlockStateId,
-        p: BlockPos,
-    ) -> Result<(), Self::Error>;
-    fn removed(&mut self) -> Result<bool, Self::Error>;
     fn can_simulate(&mut self) -> Result<bool, Self::Error>;
     fn restitute(
         &mut self,
@@ -128,43 +116,18 @@ pub fn different(a: f64, b: f64) -> bool {
 pub fn move_entity<W: EntityMoveWorld>(
     world: &mut W,
     mover: MoverType,
-    movement: Vec3,
-) -> Result<(), W::Error> {
-    move_entity_until_landing(world, mover, movement, |world, dy, grounded, state, p| {
-        world.check_fall_damage(dy, grounded, state, p)?;
-        Ok(None::<std::convert::Infallible>)
-    })
-    .map(|_| ())
-}
-
-/// The part of `Entity.move` after its authoritative `checkFallDamage` call.
-/// Keep the resolved movement and support block, not a borrow of the entity or level.
-pub struct MoveTail {
-    resolved: Vec3,
-    x: bool,
-    z: bool,
-    nonzero_y: bool,
-    p: BlockPos,
-    state: BlockStateId,
-}
-
-/// Run a move, pausing its tail only if the landing needs the owning level.
-pub fn move_entity_until_landing<W: EntityMoveWorld, P>(
-    world: &mut W,
-    mover: MoverType,
     mut movement: Vec3,
-    check_fall: impl FnOnce(&mut W, f64, bool, BlockStateId, BlockPos) -> Result<Option<P>, W::Error>,
-) -> Result<Option<(P, MoveTail)>, W::Error> {
+) -> Result<(), W::Error> {
     if world.no_physics() {
         world.set_position(world.position().add_vector(movement))?;
         world.record_movement(mover, movement)?;
         world.set_collision_flags(CollisionFlags::default());
-        return Ok(None);
+        return Ok(());
     }
     if mover == MoverType::Piston {
         movement = world.limit_piston_movement(movement)?;
         if java_zero(movement) {
-            return Ok(None);
+            return Ok(());
         }
     }
     let stuck = world.stuck_multiplier();
@@ -179,14 +142,6 @@ pub fn move_entity_until_landing<W: EntityMoveWorld, P>(
     let resolved = world.collide(movement)?;
     let length = resolved.length_squared();
     if length > 1.0e-7 || movement.length_squared() - length < 1.0e-7 {
-        if world.fall_distance() != 0.0 && length >= 1.0 {
-            let distance = resolved.length().min(8.0);
-            let from = world.position();
-            let to = from.add_vector(resolved.normalize().scale(distance));
-            if world.fall_reset_clip(from, to)? {
-                world.reset_fall_distance()?;
-            }
-        }
         let from = world.position();
         let to = from.add_vector(resolved);
         world.movement_history().add(MovementRecord {
@@ -220,52 +175,20 @@ pub fn move_entity_until_landing<W: EntityMoveWorld, P>(
     world.set_collision_flags(flags);
     let p = world.legacy_on_position()?;
     let state = world.block_state(p)?;
-    let tail = MoveTail {
-        resolved,
-        x,
-        z,
-        nonzero_y,
-        p,
-        state,
-    };
-    if world.locally_authoritative()? {
-        let grounded = world.on_ground()?;
-        if let Some(pause) = check_fall(world, resolved.y, grounded, state, p)? {
-            return Ok(Some((pause, tail)));
+    if world.can_simulate()?
+        && (nonzero_y && world.collision_flags().vertical || world.collision_flags().horizontal)
+    {
+        world.restitute(state, p, x, z, resolved)?;
+    }
+    if !world.client_side()? || world.locally_authoritative()? {
+        let emission = world.movement_emission()?;
+        if emission.anything() && !world.passenger()? {
+            world.apply_movement_emission(emission, resolved, p, state)?;
         }
     }
-    tail.finish(world)?;
-    Ok(None)
-}
-
-impl MoveTail {
-    pub fn finish<W: EntityMoveWorld>(self, world: &mut W) -> Result<(), W::Error> {
-        let Self {
-            resolved,
-            x,
-            z,
-            nonzero_y,
-            p,
-            state,
-        } = self;
-        if world.removed()? {
-            return Ok(());
-        }
-        if world.can_simulate()?
-            && (nonzero_y && world.collision_flags().vertical || world.collision_flags().horizontal)
-        {
-            world.restitute(state, p, x, z, resolved)?;
-        }
-        if !world.client_side()? || world.locally_authoritative()? {
-            let emission = world.movement_emission()?;
-            if emission.anything() && !world.passenger()? {
-                world.apply_movement_emission(emission, resolved, p, state)?;
-            }
-        }
-        let factor = world.block_speed_factor()?;
-        let velocity = scale_by_block_speed(world.velocity()?, factor);
-        world.set_velocity(velocity)
-    }
+    let factor = world.block_speed_factor()?;
+    let velocity = scale_by_block_speed(world.velocity()?, factor);
+    world.set_velocity(velocity)
 }
 /// The last step of `Entity.move`: the horizontal velocity is multiplied by
 /// `getBlockSpeedFactor()` (soul sand, honey), the vertical one is untouched.

@@ -99,7 +99,7 @@ fn data_packs_are_their_own_kind() {
 
     assert_eq!(
         modrinth::facets(&Query::new("", Kind::DataPack)),
-        r#"[["project_type:datapack"],["versions:26.3"]]"#
+        r#"[["project_type:datapack"],["versions:26.4"]]"#
     );
     // A data pack's hit says `mod`: the search for data packs marks it.
     let hit = serde_json::json!({
@@ -158,7 +158,7 @@ fn modrinth_search_asks_for_what_runs() {
     assert_eq!(q.text, "faithful");
     assert_eq!(
         modrinth::facets(&q),
-        r#"[["project_type:resourcepack"],["versions:26.3"]]"#
+        r#"[["project_type:resourcepack"],["versions:26.4"]]"#
     );
     let url = modrinth::search_url(&q);
     assert!(url.starts_with("https://api.modrinth.com/v2/search?facets=%5B%5B%22project_type"));
@@ -181,7 +181,7 @@ fn modrinth_search_asks_for_what_runs() {
     );
     assert_eq!(
         modrinth::facets(&Query::new("", Kind::Mod)),
-        r#"[["project_type:mod"],["versions:26.3"],["categories:neoforge","categories:fabric","categories:forge","categories:quilt"]]"#
+        r#"[["project_type:mod"],["versions:26.4"],["categories:neoforge","categories:fabric","categories:forge","categories:quilt"]]"#
     );
 }
 
@@ -223,7 +223,7 @@ fn modrinth_answers() {
         "project_id": "50dA9Sha", "project_type": "resourcepack", "slug": "fresh-animations",
         "title": "Fresh Animations", "description": "Animated entities.", "author": "FreshLX",
         "downloads": 51404735, "icon_url": "https://cdn.modrinth.com/data/50dA9Sha/icon.webp",
-        "license": "LicenseRef-See-Terms", "versions": ["1.21.11", "26.3"],
+        "license": "LicenseRef-See-Terms", "versions": ["1.21.11", "26.4"],
         "categories": ["16x", "minecraft"]
     });
     let p = modrinth::parse_hit(&hit).unwrap();
@@ -234,7 +234,7 @@ fn modrinth_answers() {
     assert_eq!(p.downloads, 51404735);
     // A Java mod is a result, checked before it is offered.
     let jar = json!({"project_id": "AANobbMI", "project_type": "mod", "slug": "sodium",
-        "versions": ["26.3"], "categories": ["fabric", "optimization"]});
+        "versions": ["26.4"], "categories": ["fabric", "optimization"]});
     let sodium = modrinth::parse_hit(&jar).unwrap();
     assert_eq!(sodium.kind, Kind::Mod);
     assert_eq!(sodium.page, "https://modrinth.com/mod/sodium");
@@ -249,7 +249,7 @@ fn modrinth_answers() {
         "id": "HVnmMxH1", "project_type": "resourcepack", "slug": "fresh-animations",
         "title": "Fresh Animations", "description": "d",
         "license": {"id": "LicenseRef-Custom", "name": ""},
-        "game_versions": ["26.3"], "loaders": ["minecraft"]
+        "game_versions": ["26.4"], "loaders": ["minecraft"]
     });
     let p = modrinth::parse_project(&project).unwrap();
     assert_eq!(p.kind, Kind::ResourcePack);
@@ -259,7 +259,7 @@ fn modrinth_answers() {
 
     let version = json!({
         "id": "tvGVYMD4", "version_number": "1.11.1", "date_published": "2026-10-20T02:23:13Z",
-        "game_versions": ["26.2", "26.3"], "loaders": ["minecraft"],
+        "game_versions": ["26.2", "26.4"], "loaders": ["minecraft"],
         "dependencies": [
             {"project_id": "need", "dependency_type": "required"},
             {"project_id": "maybe", "dependency_type": "optional"},
@@ -301,7 +301,7 @@ fn curseforge_answers() {
     let url = curseforge::search_url(&q);
     assert!(url.contains("gameId=432&classId=12&"), "{url}");
     assert!(
-        url.contains("&gameVersion=26.3") && url.ends_with("&searchFilter=faithful"),
+        url.contains("&gameVersion=26.4") && url.ends_with("&searchFilter=faithful"),
         "{url}"
     );
 

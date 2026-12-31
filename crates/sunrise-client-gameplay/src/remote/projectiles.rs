@@ -92,6 +92,7 @@ pub fn projectile_kind(kind: &str) -> Option<ProjectileKind> {
             critical: false,
         },
         "minecraft:snowball" => ProjectileKind::Snowball,
+        "minecraft:ice_ball" => ProjectileKind::IceBall,
         "minecraft:egg" => ProjectileKind::Egg,
         "minecraft:ender_pearl" => ProjectileKind::EnderPearl,
         "minecraft:small_fireball" => ProjectileKind::SmallFireball,

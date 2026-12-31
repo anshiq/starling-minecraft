@@ -372,6 +372,31 @@ impl crate::game::ClientGame<'_> {
                 t.column + 1
             )
         };
+        if !panel && sunrise_client::widgets::narrating() {
+            // The creative tabs, narrated by name and place, as the recipe
+            // book's are (26.4).
+            let total = tabs.len().to_string();
+            for (i, t) in tabs.iter().enumerate() {
+                if !self.client.creative_screen.0.on_page(t) {
+                    continue;
+                }
+                let (tx, ty) = Creative::tab_position(t);
+                let title = self.creative_tab_title(t);
+                let index = (i + 1).to_string();
+                let pos = sunrise_client::screen_narrator::translate(
+                    "narrator.position.tab",
+                    &[&index, &total],
+                );
+                sunrise_client::widgets::narratable(|| {
+                    sunrise_client::widgets::Narratable::button(
+                        title.clone(),
+                        [ox + tx, oy + ty, 26.0, 32.0],
+                        true,
+                    )
+                    .hint(pos.clone())
+                });
+            }
+        }
         // Unselected tabs behind the panel, then the panel, then the selected tab.
         for (i, t) in tabs.iter().enumerate() {
             if !panel && i != selected && self.client.creative_screen.0.on_page(t) {
@@ -570,6 +595,21 @@ impl crate::game::ClientGame<'_> {
                     self.draw_slot_highlight(batch, false, x, y);
                 }
                 self.draw_item(lp, batch, stack, x, y);
+                if sunrise_client::widgets::narrating() {
+                    // The item, with its column and row in the grid (26.4).
+                    let name = self.common.stack_hover_name(stack);
+                    let cell = slot - Creative::DISPLAY;
+                    let column = (cell % 9 + 1).to_string();
+                    let row = (cell / 9 + 1).to_string();
+                    let pos = sunrise_client::screen_narrator::translate(
+                        "narration.recipe.grid_position",
+                        &[&column, &row],
+                    );
+                    sunrise_client::widgets::narratable(|| {
+                        sunrise_client::widgets::Narratable::text(name.clone(), [x, y, 16.0, 16.0])
+                            .hint(pos.clone())
+                    });
+                }
                 if over {
                     self.draw_slot_highlight(batch, true, x, y);
                     hovered = Some((stack.clone(), true));

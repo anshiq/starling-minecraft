@@ -5232,8 +5232,9 @@ impl crate::game::ClientGame<'_> {
         let mut frame = std::mem::take(&mut self.client.expression_frame);
         let environment = self.view_environment(lp);
         // EnvironmentAttributeProbe: the spatially interpolated biome colours,
-        // Gaussian-weighted over the noise biomes around the camera (plains
-        // where no chunk is loaded, as ClientLevel.getUncachedNoiseBiome).
+        // Gaussian-weighted over the biomes around the camera at each quart cell's
+        // block 4q + 2 (26.4's SpatialAttributeInterpolator; the cell's own biome
+        // where the column holds one per quart cell), plains where no chunk is loaded.
         let biomes = world_biomes!(self);
         let weights = {
             let chunks = &lp.common.lv.world.chunks;
@@ -5241,7 +5242,7 @@ impl crate::game::ClientGame<'_> {
             sunrise_level::biome::gaussian_weights(camera.to_array(), |qx, qy, qz| {
                 chunks
                     .get(&(qx >> 2, qz >> 2))
-                    .map_or(plains, |c| c.biome(qx * 4, qy * 4, qz * 4))
+                    .map_or(plains, |c| c.biome(qx * 4 + 2, qy * 4 + 2, qz * 4 + 2))
             })
         };
         // visual/water_fog_color: no dimension sets it, its default is #050533.

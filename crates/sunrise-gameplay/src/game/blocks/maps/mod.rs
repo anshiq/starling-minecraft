@@ -1023,7 +1023,7 @@ impl ServerGame<'_> {
         if let Some(last) = self.common.maps.last_id {
             let tag = Tag::compound([
                 ("data", Tag::compound([("map", Tag::Int(last))])),
-                ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+                ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
             ]);
             if let Err(e) = self.write_world_dat(&Self::map_rel("last_id.dat"), tag) {
                 log::warn!("Sunrise: the next map id is not saved: {e}");

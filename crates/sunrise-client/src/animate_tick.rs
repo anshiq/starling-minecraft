@@ -1976,7 +1976,13 @@ fn block_animate_tick(
         }
         Animate::BubbleColumn { drag } => {
             if drag {
-                add_visible(engine, T::CurrentDown, [fx + 0.5, fy + 0.8, fz], [0.0; 3]);
+                engine.add_with(
+                    &ParticleOptions::current_down(0.5),
+                    [fx + 0.5, fy + 0.8, fz],
+                    [0.0; 3],
+                    false,
+                    true,
+                );
                 let r = engine.random();
                 if next_int(r, 200) == 0 {
                     let (volume, pitch) = (0.2 + r.next_float() * 0.2, 0.9 + r.next_float() * 0.15);
@@ -1989,11 +1995,12 @@ fn block_animate_tick(
                     );
                 }
             } else {
-                add_visible(
-                    engine,
-                    T::BubbleColumnUp,
+                engine.add_with(
+                    &ParticleOptions::bubble_column_up(0.5),
                     [fx + 0.5, fy, fz + 0.5],
                     [0.0, 0.04, 0.0],
+                    false,
+                    true,
                 );
                 let r = engine.random();
                 let p = [
@@ -2001,7 +2008,13 @@ fn block_animate_tick(
                     fy + f64::from(r.next_float()),
                     fz + f64::from(r.next_float()),
                 ];
-                add_visible(engine, T::BubbleColumnUp, p, [0.0, 0.04, 0.0]);
+                engine.add_with(
+                    &ParticleOptions::bubble_column_up(0.5),
+                    p,
+                    [0.0, 0.04, 0.0],
+                    false,
+                    true,
+                );
                 let r = engine.random();
                 if next_int(r, 200) == 0 {
                     let (volume, pitch) = (0.2 + r.next_float() * 0.2, 0.9 + r.next_float() * 0.15);

@@ -2310,6 +2310,20 @@ impl crate::game::ServerGame<'_> {
                         self.server_play_sound(&full_id(sound), at, volume, pitch)
                     }
                 }
+                MobEvent::LevelEventSoundUniform {
+                    sound,
+                    at,
+                    volume,
+                    scale,
+                    base,
+                } => {
+                    // The client's own level random: nothing drawn from the server's.
+                    let mut r = sunrise_level::random_source::seeded_client(
+                        self.level_data.game_time.wrapping_mul(341_873_128_712),
+                    );
+                    let pitch = r.next_float() * scale + base;
+                    self.server_play_sound(&full_id(sound), at, volume, pitch)
+                }
                 MobEvent::SoundId(name, at, volume, pitch) => {
                     self.server_play_sound(&name, at, volume, pitch)
                 }
@@ -3388,10 +3402,10 @@ impl crate::game::ServerGame<'_> {
                         pending.actions_mut().active_broke_mut().push(mob);
                     }
                     let old = lp.common.lv.world.block(pos[0], pos[1], pos[2]);
-                    // Block.spawnDestroyParticles: fire breaks leave nothing.
-                    if !self.common.res.facts().get(old).has_class("BaseFireBlock") {
-                        self.server_level_event_at(lp, 2001, pos, old.0 as i32);
-                    }
+                    // Block.spawnDestroyParticles. 26.4 dropped
+                    // BaseFireBlock's empty override, so fire breaks emit
+                    // the generic destroy particles too.
+                    self.server_level_event_at(lp, 2001, pos, old.0 as i32);
                     if drop {
                         let entity = by.or(breaker);
                         let key = (pos[0], pos[1], pos[2]);
@@ -6053,6 +6067,7 @@ impl crate::game::ServerGame<'_> {
                 ProjectileKind::LargeFireball { .. } => 6.0,
                 ProjectileKind::ShulkerBullet { .. } => 4.0,
                 ProjectileKind::LlamaSpit => 1.0,
+                ProjectileKind::IceBall => Projectile::ice_ball_damage(vel),
                 ProjectileKind::Thrown(t) => t.damage,
                 _ => 0.0,
             };
@@ -6088,6 +6103,7 @@ impl crate::game::ServerGame<'_> {
                 ProjectileKind::EnderPearl
                     | ProjectileKind::Egg
                     | ProjectileKind::Snowball
+                    | ProjectileKind::IceBall
                     | ProjectileKind::Thrown(_)
                     | ProjectileKind::LargeFireball { .. }
             ) {
@@ -6151,92 +6167,36 @@ impl crate::game::ServerGame<'_> {
                 self.projectile_hit_landed_event(lp, shot, p.owner, hit);
             }
             (ProjectileKind::Snowball, hit) => {
-                if let Hit::Entity {
-                    who: Who::Player, ..
-                } = hit
-                {
-                    self.mob_hits_player(
-                        lp,
-                        0.0,
-                        [p.previous.x, p.previous.y, p.previous.z],
-                        "minecraft:thrown",
-                    );
-                } else if let Hit::Entity {
-                    who: Who::Mob(id), ..
-                } = hit
-                    && let Some(blaze) = self
+                // Snowball.getDamage: 3 to blazes, 0 otherwise.
+                let blaze = match hit {
+                    Hit::Entity {
+                        who: Who::Mob(id), ..
+                    } => self
                         .mob_object(lp, id)
-                        .map(|m| m.species() == Species::Blaze)
-                {
-                    // Snowball.onHitEntity: 3 damage to blazes, 0 otherwise.
-                    let amount = if blaze { 3.0 } else { 0.0 };
-                    if self.damage_projectile_with_weapon(lp, shot, p, id, amount, source, aim) {
-                        self.thrown_hurt_mob(lp, key, p, id, "minecraft:snowball", amount);
-                    }
-                } else if let Hit::Entity {
-                    who: Who::Mob(id), ..
-                } = hit
-                {
-                    let info = ProjectileHitInfo::from_projectile(
-                        &base,
-                        p,
-                        self.projectile_damage_type(lp, p),
-                        0.0,
-                        None,
-                    );
-                    let _ = self.projectile_hurts_non_mob(lp, &info, id);
-                }
+                        .is_some_and(|m| m.species() == Species::Blaze),
+                    _ => false,
+                };
+                let amount = if blaze { 3.0 } else { 0.0 };
+                let ball = (key, &base, p, hit);
+                self.ball_hit_entity(lp, ball, "minecraft:snowball", amount, source, aim);
                 self.projectile_hit_landed_event(lp, shot, p.owner, hit);
                 self.thrown_break_event(lp, shot, atp);
             }
+            // IceBall.getDamage: ceil(speed * 1.3).
+            (ProjectileKind::IceBall, hit) => {
+                let amount = Projectile::ice_ball_damage(vel);
+                let ball = (key, &base, p, hit);
+                self.ball_hit_entity(lp, ball, "minecraft:ice_ball", amount, source, aim);
+                self.projectile_hit_landed_event(lp, shot, p.owner, hit);
+                self.thrown_break_event(lp, shot, atp);
+                // ThrowableBallProjectile.onHit after onHitEntity: the break sound.
+                let pitch = 0.4 / (lp.common.lv.world.random.get_mut().next_float() * 0.4 + 0.8);
+                self.server_play_sound("minecraft:entity.ice_ball.break", atp, 0.5, pitch);
+            }
             // a mod's copy of Snowball: its damage to anything it hits.
             (ProjectileKind::Thrown(t), hit) => {
-                match hit {
-                    Hit::Entity {
-                        who: Who::Mob(id), ..
-                    } => {
-                        if self.mob_object(lp, id).is_some() {
-                            // LivingEntity.hurtServer: PLAYER_HURT_ENTITY.
-                            if self.damage_projectile_with_weapon(
-                                lp, shot, p, id, t.damage, source, aim,
-                            ) && p.owner == Some(Who::Player)
-                                && let Some(victim) = self
-                                    .mob_key_by_id(lp, id)
-                                    .and_then(|k| self.mob_view(lp, k))
-                            {
-                                let direct = sunrise_sim::advancements::EntityView {
-                                    kind: t.id.into(),
-                                    position: pos.components(),
-                                    ..Default::default()
-                                };
-                                self.player_hit(
-                                    lp,
-                                    &victim,
-                                    "minecraft:thrown",
-                                    Some(direct),
-                                    t.damage,
-                                );
-                            }
-                        } else {
-                            let info = ProjectileHitInfo::from_projectile(
-                                &base,
-                                p,
-                                self.projectile_damage_type(lp, p),
-                                t.damage,
-                                None,
-                            );
-                            let _ = self.projectile_hurts_non_mob(lp, &info, id);
-                        }
-                    }
-                    // Player.hurtServer observes invulnerability before refusing 0 damage.
-                    Hit::Entity {
-                        who: Who::Player, ..
-                    } => {
-                        let from = [p.previous.x, p.previous.y, p.previous.z];
-                        self.mob_hits_player(lp, t.damage, from, "minecraft:thrown");
-                    }
-                    _ => {}
-                }
+                let ball = (key, &base, p, hit);
+                self.ball_hit_entity(lp, ball, t.id, t.damage, source, aim);
                 self.projectile_hit_landed_event(lp, shot, p.owner, hit);
                 self.thrown_break_event(lp, shot, atp);
             }
@@ -6857,6 +6817,7 @@ impl crate::game::ServerGame<'_> {
         let item = &*stack.item;
         let kind = match item {
             "minecraft:snowball" => ProjectileKind::Snowball,
+            "minecraft:ice_ball" => ProjectileKind::IceBall,
             "minecraft:egg" | "minecraft:blue_egg" | "minecraft:brown_egg" => ProjectileKind::Egg,
             "minecraft:ender_pearl" => ProjectileKind::EnderPearl,
             "minecraft:wind_charge" => {
@@ -6907,6 +6868,7 @@ impl crate::game::ServerGame<'_> {
             ProjectileKind::Snowball | ProjectileKind::Thrown(_) => {
                 "minecraft:entity.snowball.throw"
             }
+            ProjectileKind::IceBall => "minecraft:entity.ice_ball.throw",
             ProjectileKind::Egg => "minecraft:entity.egg.throw",
             _ => "minecraft:entity.ender_pearl.throw",
         };
@@ -9564,6 +9526,50 @@ impl crate::game::ServerGame<'_> {
             self.player_hit(lp, &victim, "minecraft:thrown", Some(direct), amount);
         }
     }
+    /// `ThrowableBallProjectile.onHitEntity` for a snowball, an ice ball or a mod's
+    /// copy of the snowball (`kind`): `amount` of thrown damage, and a mob it hurt
+    /// for more than 0 runs its post-attack effects. A boat or minecart is shaken
+    /// even by 0 (`VehicleEntity.hurtServer`).
+    fn ball_hit_entity(
+        &mut self,
+        lp: &mut crate::game::server_side::ServerTurn,
+        (key, base, p, hit): (EntityKey, &EntityBase, &Projectile, Hit),
+        kind: &str,
+        amount: f32,
+        source: Damage,
+        aim: Option<sunrise_sim::mobs::Aim>,
+    ) {
+        let shot = base.id.get();
+        match hit {
+            Hit::Entity {
+                who: Who::Mob(id), ..
+            } => {
+                if self.mob_object(lp, id).is_none() {
+                    let info = ProjectileHitInfo::from_projectile(
+                        base,
+                        p,
+                        self.projectile_damage_type(lp, p),
+                        amount,
+                        None,
+                    );
+                    let _ = self.projectile_hurts_non_mob(lp, &info, id);
+                } else if self.damage_projectile_with_weapon(lp, shot, p, id, amount, source, aim) {
+                    self.thrown_hurt_mob(lp, key, p, id, kind, amount);
+                    if amount > 0.0 {
+                        self.shot_post_attack(lp, shot, p, Who::Mob(id), "minecraft:thrown");
+                    }
+                }
+            }
+            // Player.hurtServer observes invulnerability before refusing 0 damage.
+            Hit::Entity {
+                who: Who::Player, ..
+            } => {
+                let from = [p.previous.x, p.previous.y, p.previous.z];
+                self.mob_hits_player(lp, amount, from, "minecraft:thrown");
+            }
+            Hit::None | Hit::Block { .. } => {}
+        }
+    }
     /// `projectile_hit` for a projectile the guest `conn` shot, run as them;
     /// as the host's when they have left.
     pub(in crate::game) fn guest_projectile_hit(
@@ -9708,6 +9714,7 @@ impl crate::game::ServerGame<'_> {
             ProjectileKind::Arrow { .. }
                 | ProjectileKind::SpectralArrow { .. }
                 | ProjectileKind::Snowball
+                | ProjectileKind::IceBall
                 | ProjectileKind::Thrown(_)
                 | ProjectileKind::Egg
                 | ProjectileKind::SmallFireball

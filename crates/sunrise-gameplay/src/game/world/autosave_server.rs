@@ -234,7 +234,7 @@ impl crate::game::ServerGame<'_> {
                                 serde_json::json!({"conn":g.conn,"name":g.name,
                                     "uuid":sunrise_protocol::crypto::uuid_string(g.uuid),
                                     "game_time":game_time,
-                                    "progress":progress.advancements.to_json(&self.common.adv.tree, sunrise_world::DATA_VERSION)})
+                                    "progress":progress.advancements.to_json(&self.common.adv.tree, sunrise_world::WORLD_DATA_VERSION)})
                             );
                         }
                         let player = crate::game::server_side::lan_crafting::record_view(

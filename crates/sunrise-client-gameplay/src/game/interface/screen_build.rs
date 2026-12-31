@@ -153,8 +153,8 @@ pub struct PauseLayout {
     pub(in crate::game) inputs: PauseInputs,
     /// `(x, y, width, label key, action id, active)`, in `PauseScreen`'s order.
     pub buttons: Vec<(f32, f32, f32, &'static str, u8, bool)>,
-    /// `(x, y, sprite)`: the report bugs, feedback, friends and player reporting
-    /// icons, in that order.
+    /// `(x, y, sprite)`: the friends, other players, report bugs and feedback
+    /// icons, in that order (26.4 `PauseScreen.createPauseMenu`).
     pub(in crate::game) icons: [(f32, f32, &'static str); 4],
 }
 
@@ -1479,10 +1479,10 @@ mod tests {
                 (113.0, 98.0, 98.0, "gui.advancements", 4, true),
             ],
             icons: [
-                (173.0, 122.0, "pause_menu/bug"),
-                (197.0, 122.0, "pause_menu/social_interactions"),
-                (221.0, 122.0, "friends/friends"),
-                (245.0, 122.0, "pause_menu/player_reporting"),
+                (173.0, 122.0, "friends/friends"),
+                (197.0, 122.0, "pause_menu/other_players"),
+                (221.0, 122.0, "pause_menu/bug"),
+                (245.0, 122.0, "pause_menu/feedback"),
             ],
         };
         state.sync(

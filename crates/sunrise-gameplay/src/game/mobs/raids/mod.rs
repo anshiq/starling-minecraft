@@ -438,7 +438,7 @@ impl crate::game::ServerGame<'_> {
             ("data", lp.lv.raiding.raids.to_nbt()),
             (
                 "DataVersion",
-                sunrise_core::nbt::Tag::Int(sunrise_world::DATA_VERSION),
+                sunrise_core::nbt::Tag::Int(sunrise_world::WORLD_DATA_VERSION),
             ),
         ]);
         if self.write_world_dat(&Self::raids_rel(dim), tag).is_ok() {

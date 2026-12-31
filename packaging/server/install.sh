@@ -121,11 +121,11 @@ else
   case "$TAG" in
     nightly|nightly-*)
       if [ "$TAG" = nightly ]; then
-        EXPECTED_MC=26.3
+        EXPECTED_MC=26.4
       else
         REST=${TAG#nightly-}
         if is_date "$REST"; then
-          EXPECTED_MC=26.3
+          EXPECTED_MC=26.4
           TAG_DATE=$REST
         elif is_mc "$REST"; then
           EXPECTED_MC=$REST

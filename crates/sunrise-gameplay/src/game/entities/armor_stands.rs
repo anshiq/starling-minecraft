@@ -1057,11 +1057,15 @@ impl crate::game::ServerGame<'_> {
             // LivingEntity.aiStep: `travel` settles before applyEffectsFromBlocks.
             a.tick_settle(&mut vel, medium, step);
         }
+        // Entity.applyEffectsFromBlocks (26.4): the blocks the stand is inside
+        // run first -- a honey slide forgets the fall so far -- and only then
+        // does updateFallDistanceAndCheckFallDamage add this tick's summed
+        // movement (un-narrowed) to the fall distance.
+        a.apply_honey_slide(pos, &mut vel, &mut fall, world, self.common.res.facts());
         if in_water {
             fall = 0.0;
         } else {
-            // Entity.checkFallDamage narrows each movement before adding to the double.
-            fall += f64::from((from.y - pos.y).max(0.0) as f32);
+            fall += (from.y - pos.y).max(0.0);
         }
         let landed = a.ground.on_ground && fall > 0.0;
         let on_ground = a.ground.on_ground;
@@ -1108,15 +1112,6 @@ impl crate::game::ServerGame<'_> {
             for at in tops {
                 self.bubble_column_particles(lp, at);
             }
-        }
-        if let Some(stand) = lp.common.lv.bodies.armor_stands.get(key) {
-            stand.apply_honey_slide(
-                pos,
-                &mut vel,
-                &mut fall,
-                &lp.common.lv.world,
-                self.common.res.facts(),
-            );
         }
         if let Some(stand) = lp.common.lv.bodies.armor_stands.get(key)
             && !stand.marker

@@ -266,7 +266,7 @@ impl crate::game::ServerGame<'_> {
         }
         let root_tag = Tag::compound([
             ("data", data),
-            ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+            ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
         ]);
         root.write_dat(&rel, root_tag)?;
         Ok(())

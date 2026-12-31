@@ -1,5 +1,5 @@
 //! Shared equipment durability mutation.
-use std::convert::Infallible;
+use std::io;
 use sunrise_core::nbt::Tag;
 use sunrise_items::items::ItemStack;
 use sunrise_world::item_durability::{self, DurabilityStack, DurabilityWorld};
@@ -24,20 +24,20 @@ pub(in crate::game) struct World<'a, 'g> {
 }
 
 impl DurabilityWorld for World<'_, '_> {
-    type Error = Infallible;
+    type Error = io::Error;
     type Stack = DurabilityStack;
 
-    fn storage_error(error: Infallible) -> Infallible {
-        error
+    fn storage_error(error: std::convert::Infallible) -> Self::Error {
+        match error {}
     }
-    fn infinite_materials(&mut self, _: &mut DurabilityStack) -> Result<bool, Infallible> {
+    fn infinite_materials(&mut self, _: &mut DurabilityStack) -> Result<bool, Self::Error> {
         Ok(self.lp.common.pl.creative)
     }
     fn process_enchantments(
         &mut self,
         _: &mut DurabilityStack,
         amount: i32,
-    ) -> Result<i32, Infallible> {
+    ) -> Result<i32, Self::Error> {
         let loss = self
             .game
             .durability_loss(self.lp, self.original, amount as u32, self.wearer);
@@ -47,16 +47,23 @@ impl DurabilityWorld for World<'_, '_> {
         &mut self,
         _: &mut DurabilityStack,
         damage: i32,
-    ) -> Result<(), Infallible> {
+    ) -> Result<(), Self::Error> {
         self.game
             .trigger_item_durability(self.lp, self.original, damage);
         Ok(())
     }
-    fn broken(&mut self, _: &mut DurabilityStack, copy: DurabilityStack) -> Result<(), Infallible> {
+    fn broken(
+        &mut self,
+        _: &mut DurabilityStack,
+        copy: DurabilityStack,
+    ) -> Result<(), Self::Error> {
         let mut stack = self.original.clone();
         stack.damage = copy.damage.unwrap_or(0) as u32;
         self.broken = Some(stack);
         Ok(())
+    }
+    fn invalid_damage_clamp(&mut self) -> Self::Error {
+        io::Error::other("invalid damage clamp range")
     }
 }
 

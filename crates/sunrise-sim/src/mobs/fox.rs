@@ -702,13 +702,14 @@ pub fn consumed_before_effects(
         16,
     );
     // `FoodProperties.onConsume`, the food component's `ConsumableListener`: the
-    // consumable's sound again, at full volume. A fox is no player, so it eats
-    // no food and does not burp; `Level.playSound` is no `Entity.playSound`, so
-    // a silent fox's food is still heard.
-    if food.is_some() {
+    // consumable's sound again, at full volume, when it has one (26.4's
+    // optional sound). A fox is no player, so it eats no food and does not burp.
+    if food.is_some()
+        && let Some(sound) = &consumable.sound
+    {
         let pitch = m.random.triangle_float(1.0, 0.4);
         let at = [base.position().x, base.position().y, base.position().z];
-        events.push(MobEvent::SoundId(consumable.sound.clone(), at, 1.0, pitch));
+        events.push(MobEvent::SoundId(sound.clone(), at, 1.0, pitch));
     }
 }
 
@@ -750,11 +751,12 @@ impl EmissionWorld for Eater<'_> {
         );
         Ok(())
     }
-    fn overrides_consume_sound(&self) -> bool {
-        false
-    }
-    fn consume_sound(&mut self, _: crate::items::ItemStack) -> Result<String, Infallible> {
-        unreachable!("the consumable plays its own sound")
+    /// The consumable plays its own sound: a fox overrides none.
+    fn consume_sound_override(
+        &mut self,
+        _: crate::items::ItemStack,
+    ) -> Result<Option<String>, Infallible> {
+        Ok(None)
     }
     /// `Entity.playSound`: at the fox's feet, and nothing from a silent fox.
     fn play_sound(&mut self, sound: String, volume: f32, pitch: f32) -> Result<(), Infallible> {

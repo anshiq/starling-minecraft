@@ -1,6 +1,6 @@
 # Hosting a Sunrise server: design
 
-Sunrise's dedicated server should be the easiest and lightest Minecraft 26.3 server to host. It should be one
+Sunrise's dedicated server should be the easiest and lightest Minecraft 26.4 server to host. It should be one
 small native program with no Java and no Python, one command to install it, one config file, and a CLI, a web
 panel and a control API to manage it. At the same view and simulation distance and with the same players, it
 should beat vanilla, Paper and Fabric + Lithium on TPS/MSPT, RAM, CPU, chunk generation and start time.
@@ -441,7 +441,7 @@ prepared resources in this order:
 
 1. `[engine] resources` in `server.toml`, which `init --resources DIR` can set;
 2. `resources/` in the server folder;
-3. the server-only profile in `game-files/sunrise-client/26.3-server`, then the full `26.3` profile. It checks
+3. the server-only profile in `game-files/sunrise-client/26.4-server`, then the full `26.4` profile. It checks
    the server folder, the installer's shared `game-files` and release or checkout paths by the engine (including
    `.local/sunrise-client`).
 
@@ -488,7 +488,7 @@ installer's shared game files if `resources/` doesn't exist).
 **Docker** (`packaging/server/Dockerfile`, built the same way as the relay's image): a multi-stage build that
 ends on `debian:bookworm-slim` as user `sunrise`, with the server build as `sunrise-engine`, so the image needs
 no ALSA or udev. It uses volume `/data` for the server folder, takes the owner's prepared game files as a read-only
-mount on `/opt/sunrise/.local/sunrise-client/26.3`, exposes port `25565/tcp`, and keeps the control API and
+mount on `/opt/sunrise/.local/sunrise-client/26.4`, exposes port `25565/tcp`, and keeps the control API and
 the panel on 127.0.0.1 inside the container: `docker exec <name> sunrise-server status|cmd|backup`.
 On the first start, `SUNRISE_EULA=true` and `SUNRISE_WORLD`, `SUNRISE_SEED`, `SUNRISE_PORT`,
 `SUNRISE_WHITELIST`, `SUNRISE_PLAYERS` and `SUNRISE_OP` answer `init`'s questions; without the EULA answer

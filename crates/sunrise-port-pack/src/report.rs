@@ -414,7 +414,7 @@ pub fn build(records: &[Record], work: &Path) -> Vec<Row> {
                 (Status::NotNeeded, not_needed(&r.class).to_owned())
             } else if matches!(layout, OldLayout::NotCarried) {
                 let why = "made for Minecraft 1.20 or older: its data folders (recipes/, \
-                           loot_tables/, tags/blocks/...) are named as before 1.21, which 26.3 \
+                           loot_tables/, tags/blocks/...) are named as before 1.21, which 26.4 \
                            does not read; not carried";
                 (Status::NotYet, why.to_owned())
             } else if let Some(installed) = packs.get(&r.key) {

@@ -282,16 +282,7 @@ impl crate::game::ServerGame<'_> {
                 Ok(1)
             }
             "test.run" => {
-                let tests = match ctx.get("tests") {
-                    Some(Arg::Str(pattern)) => sunrise_command::args::select_resources(
-                        self.common.ui.registries.ids("minecraft:test_instance"),
-                        pattern,
-                    )
-                    .into_iter()
-                    .cloned()
-                    .collect(),
-                    _ => Vec::new(),
-                };
+                let tests = self.selected_tests(ctx)?;
                 let copies = if has("runmultiple") {
                     int("amount").unwrap_or(1)
                 } else {

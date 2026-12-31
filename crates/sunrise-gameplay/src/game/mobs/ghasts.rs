@@ -59,6 +59,8 @@ impl ServerGame<'_> {
         let Some(pose) = happy_ghast::take_still_edge(m) else {
             return;
         };
+        // 26.4's position sync carries the head yaw (`getYHeadRot`).
+        let head_yaw = m.head_yaw;
         let Some(base) = lp.common.lv.store.base(key) else {
             return;
         };
@@ -67,6 +69,7 @@ impl ServerGame<'_> {
             path: PositionPath::Linear(pose.position),
             yaw: pose.yaw,
             pitch: pose.pitch,
+            head_yaw,
             on_ground: pose.on_ground,
         });
         self.lan_broadcast_tracked(lp, key, packet);

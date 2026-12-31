@@ -449,7 +449,7 @@ impl crate::game::ServerGame<'_> {
         // `ReloadableServerRegistries.reload` binds the packs' tags before
         // `ServerFunctionLibrary` compiles its functions: an item or block
         // argument's `#tag` resolves against them.
-        self.sync_pack_tag_ids();
+        self.server_sync_pack_tag_ids();
         let mut registries = self.common.ui.registries.clone();
         registries.permission = self.server.fns.0.command_level();
         registries.functions = store.functions.keys().cloned().collect();
@@ -467,6 +467,22 @@ impl crate::game::ServerGame<'_> {
             .filter(|id| store.slot_source_tag(id).is_ok())
             .cloned()
             .collect();
+        // The candidate's recipes and advancements (`/recipe`, `/advancement`
+        // parse against them while their functions compile, as `ResourceArgument`
+        // resolves at parse in 26.4).
+        for (field, kind) in [
+            (&mut registries.recipes, "recipe/"),
+            (&mut registries.advancements, "advancement/"),
+        ] {
+            field.extend(
+                store
+                    .files
+                    .keys()
+                    .filter_map(|id| id.strip_prefix(kind).map(str::to_owned)),
+            );
+            field.sort();
+            field.dedup();
+        }
         for (id, ids) in [
             ("minecraft:predicate", &registries.predicates),
             ("minecraft:item_modifier", &registries.item_modifiers),
@@ -520,6 +536,16 @@ impl crate::game::ServerGame<'_> {
     pub fn sync_function_registries(&mut self) {
         self.sync_schedule_registry();
         self.sync_enchantment_registries();
+        self.sync_recipe_registries();
+        // `/advancement` parses against the tree's ids, and parsing comes
+        // before execution could load it: take the tree now, while the
+        // packs it reads are the ones this load staged. A library-only
+        // load stages no pack tables, so it must not freeze a pack-less
+        // tree in place of the prefetched one.
+        if self.server.world_tables.0.is_some() {
+            self.advancement_tree();
+        }
+        self.sync_advancement_registries();
         let reg = &mut self.common.ui.registries;
         reg.functions = self.server.fns.0.store.functions.keys().cloned().collect();
         reg.function_tags = self
@@ -736,7 +762,7 @@ impl crate::game::ServerGame<'_> {
             &Self::schedule_path(),
             Tag::compound([
                 ("data", Tag::compound([("events", Tag::List(list))])),
-                ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+                ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
             ]),
         );
     }
@@ -960,10 +986,15 @@ impl crate::game::ServerGame<'_> {
     /// The functions a `FunctionArgument` names: a function or a tag.
     pub(in crate::game::server_side) fn functions_named(&mut self, name: &str) -> R<Vec<Function>> {
         match name.strip_prefix('#') {
-            // ServerFunctionLibrary.getTag: an unknown tag is empty.
+            // `FunctionArgument`'s lookup: an unknown tag, or one
+            // `TagLoader.tryBuildTag` refused (a missing required member),
+            // is `arguments.function.tag.unknown`; a valid tag may still
+            // expand to no functions.
             Some(tag) => {
-                if !self.server.fns.0.store.function_tags.contains_key(tag) {
-                    return Ok(Vec::new());
+                if !self.server.fns.0.store.function_tags.contains_key(tag)
+                    || self.server.fns.0.store.function_tag_invalid(tag)
+                {
+                    return Err(err("arguments.function.tag.unknown", &[&tag]));
                 }
                 Ok(self
                     .server

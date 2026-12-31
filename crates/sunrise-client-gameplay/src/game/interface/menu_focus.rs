@@ -250,7 +250,8 @@ impl crate::game::ClientGame<'_> {
             .map(|frame| HudBatch::for_frame(&frame))
     }
 
-    /// The targets the keyboard reaches: no slots, no inventory tabs, paired with
+    /// The targets the keyboard reaches: no slots or inventory tabs except the creative
+    /// screen's and an open recipe book's tabs (26.4), paired with
     /// each target's collector identity and `tab_order_group`.
     pub(in crate::game::client_side) fn key_targets_with_meta(
         &self,
@@ -258,11 +259,21 @@ impl crate::game::ClientGame<'_> {
     ) -> Vec<(Target, widgets::TargetMeta)> {
         // Advancements' tabs aren't widgets either: vanilla clicks them by hand. Statistics'
         // stay out too until a parity check settles where its tab bar sits in the order.
+        // The creative screen's tabs and item grid and an open recipe book's tabs are the
+        // keyboard's too (26.4), as the controller's focus already had them.
+        let creative = self.client.title.0.is_none() && self.client.screen == Screen::Creative;
         let inventory = self.client.title.0.is_none()
             && matches!(
                 self.client.screen,
                 Screen::Inventory | Screen::Creative | Screen::Advancements | Screen::Stats
             );
+        let recipe_book_tabs = self.client.title.0.is_none()
+            && self.client.screen == Screen::Inventory
+            && self
+                .recipe_book_targets(lp)
+                .iter()
+                .any(|t| matches!(t.kind, Kind::Tab(_)));
+        let tabs = !inventory || creative || recipe_book_tabs;
         let mut entries = self.all_focus_targets_with_meta(lp);
         if let Some(frame) = self.renderer_gui_frame() {
             let (w, h) = frame.size();
@@ -273,8 +284,8 @@ impl crate::game::ClientGame<'_> {
             });
         }
         entries.retain(|(t, _)| match t.kind {
-            Kind::Slot => false,
-            Kind::Tab(_) => !inventory,
+            Kind::Slot => creative,
+            Kind::Tab(_) => tabs,
             _ => true,
         });
         entries
@@ -1399,7 +1410,8 @@ impl crate::game::ClientGame<'_> {
     /// The screen keeps the navigation keys for itself: typing in chat (Tab
     /// completes a command), a sign, a book, the creative, recipe-book and
     /// mods searches, the anvil's name, a command block, a key or
-    /// button being bound, the credits, the on-screen keyboard.
+    /// button being bound, the credits, the on-screen keyboard. The recipe
+    /// book's search is the keyboard's field target (26.4): Tab goes on from it.
     fn key_focus_blocked(&self, lp: &crate::game::ClientTurn) -> bool {
         if self.observed_overlay_now() == Some("dialog") {
             return false;
@@ -1412,7 +1424,6 @@ impl crate::game::ClientGame<'_> {
                 Some(super::books::BookScreen::Edit { .. })
             )
             || (playing_screen(Screen::Creative) && self.client.creative_screen.0.tab().search)
-            || self.recipe_search_focused(lp)
             || self.mod_browser_typing()
             || self.station_typing(lp)
             || self.client.screen == Screen::CommandBlock
@@ -1485,6 +1496,17 @@ impl crate::game::ClientGame<'_> {
             return None;
         }
         let nav = key_focus::nav_of(key, self.has_shift_down())?;
+        // Tab closes the recipe book's alternatives overlay, as Escape does
+        // (26.4); the focus starts again on the book's widgets next frame.
+        // A dialog takes Tab: the overlay behind it is closed when it is
+        // reached again, not by the key the dialog needs.
+        if matches!(nav, Nav::Tab { .. })
+            && self.client.recipe_ui.0.overlay.is_some()
+            && !self.dialog_open()
+        {
+            self.client.recipe_ui.0.overlay = None;
+            return Some(true);
+        }
         if !self.key_focus_screen()
             || (self.key_focus_blocked(lp) && !self.client.screen_state.0.widgets.has_focus())
         {
@@ -1744,6 +1766,13 @@ impl crate::game::ClientGame<'_> {
         if self.observed_overlay_now() == Some("dialog") {
             self.set_dialog_navigation_focus(target);
             return;
+        }
+        if left.is_some_and(|l| l.kind == Kind::Field) && target.kind != Kind::Field {
+            // Leaving the recipe book's search for another target unfocuses it (26.4).
+            if let Some(search) = self.client.recipe_ui.0.search.as_mut() {
+                search.focused = false;
+            }
+            self.client.recipe_ui.0.search_drag = false;
         }
         if target.kind != Kind::Field {
             if let Some(title) = self.client.title.0.as_mut() {

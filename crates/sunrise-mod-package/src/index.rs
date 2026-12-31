@@ -366,9 +366,33 @@ pub enum NativeBinaryUnavailable<'a> {
     Refused(&'a str),
 }
 
+/// One migration only. Never infer compatibility from numeric ordering.
+pub const PREVIOUS_GAME: &str = "26.3";
+
+pub fn previous_game(source: &str, target: &str) -> bool {
+    source == PREVIOUS_GAME && target == "26.4"
+}
+
 impl Version {
-    fn fits_game(&self, game: &str) -> bool {
-        self.game == game && self.capabilities.unknown().is_empty()
+    /// Candidate before revocation, capability and shader-line checks. Native source
+    /// still needs the target SDK's fit verdict. The index lacks wasm internals,
+    /// so the installer checks those in the verified manifest.
+    pub fn targets(&self, kind: &Kind, game: &str) -> bool {
+        self.game == game
+            || previous_game(&self.game, game)
+                && match kind {
+                    Kind::Mod => self.api == crate::manifest::API,
+                    Kind::NativeMod
+                    | Kind::Shader
+                    | Kind::ShaderPack
+                    | Kind::ResourcePack
+                    | Kind::DataPack => true,
+                    Kind::Modpack | Kind::Other(_) => false,
+                }
+    }
+
+    fn fits_game(&self, kind: &Kind, game: &str) -> bool {
+        self.targets(kind, game) && self.capabilities.unknown().is_empty()
     }
 
     /// Exact lookup only. Absence or a named refusal lets the caller prepare from source.
@@ -796,10 +820,9 @@ impl Index {
     /// A project's newest version for Minecraft `game` that wasn't taken down and asks for no
     /// capability this build doesn't know.
     pub fn installable<'a>(&self, project: &'a Project, game: &str) -> Option<&'a Version> {
-        project
-            .versions
-            .iter()
-            .find(|v| v.fits_game(game) && self.revoked(&project.id, &v.file.sha256).is_none())
+        project.versions.iter().find(|v| {
+            v.fits_game(&project.kind, game) && self.revoked(&project.id, &v.file.sha256).is_none()
+        })
     }
     pub fn project(&self, id: &str) -> Option<&Project> {
         self.projects.iter().find(|p| p.id == id)

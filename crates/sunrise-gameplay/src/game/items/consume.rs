@@ -627,14 +627,20 @@ impl crate::game::ServerGame<'_> {
             && let Some(player) = lp.common.pl.player.as_mut()
         {
             let at = [player.position.x, player.position.y, player.position.z];
-            let eat_pitch = player.random.triangle_float(1.0, 0.4);
+            // 26.4: the consumable's sound is optional; an absent one draws no pitch.
+            let eat_pitch = consumable
+                .sound
+                .is_some()
+                .then(|| player.random.triangle_float(1.0, 0.4));
             // FoodData.eat(nutrition, saturation)
             let food = &mut player.health.food;
             food.food = (food.food + nutrition as i32).clamp(0, 20);
             food.saturation = (food.saturation + saturation).clamp(0.0, food.food as f32);
             // Mth.randomBetween(random, 0.9, 1.0)
             let pitch = player.random.next_float() * (1.0f32 - 0.9f32) + 0.9;
-            self.server_play_sound(&consumable.sound, at, 1.0, eat_pitch);
+            if let (Some(sound), Some(eat_pitch)) = (&consumable.sound, eat_pitch) {
+                self.server_play_sound(sound, at, 1.0, eat_pitch);
+            }
             self.server_play_sound("minecraft:entity.player.burp", at, 0.5, pitch);
         }
         // SuspiciousStewEffects.onConsume, a ConsumableListener: each entry is
@@ -722,11 +728,8 @@ impl EmissionWorld for Emitter<'_, '_> {
         );
         Ok(())
     }
-    fn overrides_consume_sound(&self) -> bool {
-        false
-    }
-    fn consume_sound(&mut self, _: ItemStack) -> Result<String, Infallible> {
-        unreachable!("players play the consumable's own sound")
+    fn consume_sound_override(&mut self, _: ItemStack) -> Result<Option<String>, Infallible> {
+        Ok(None)
     }
     /// `Player.playSound`: at the player's position, for everyone but the
     /// player, whose own client plays it (`level.playSound(player, ...)`):

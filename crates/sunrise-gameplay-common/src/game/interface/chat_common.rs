@@ -396,7 +396,13 @@ pub trait ChatCommonGameExt1<'__sg>: crate::game::SideGame<'__sg> {
         let reg = &mut self.ui.registries;
         reg.permission = permission;
         let ids = resource_ids(&self.options.resources);
-        self.ui.registries.recipes = ids.recipes.clone();
+        // Not the built-in list alone: a rebuild after the packs loaded (the
+        // world open's second build) must keep their recipes, so recompute
+        // them as the pack sync does.
+        self.sync_recipe_registries();
+        // The tree in place (a rebuild after it loaded keeps its ids for
+        // `/advancement`); the pack sync replaces them on a pack load.
+        self.sync_advancement_registries();
         self.ui.registries.damage_types = self
             .health_resources
             .damage

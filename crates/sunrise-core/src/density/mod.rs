@@ -27,8 +27,11 @@ pub use cache::CachingDensitySampler;
 mod arithmetic;
 mod interpolation;
 mod interval;
+mod upscale;
 pub use interpolation::InterpolatedSampler;
 pub use interval::{Interval, IntervalError};
+pub use upscale::UpscaleSampler;
+pub(crate) use upscale::upscale_range;
 mod rounding;
 mod selection;
 pub use rounding::{RoundMode, RoundSampler};
@@ -54,6 +57,8 @@ pub use terrain_noise::{
 pub enum SampleError {
     Volume(DensityError),
     ZeroGradientPeriod,
+    InvalidClampBounds,
+    InvalidSplineInterval,
     ExactBufferSizeRequired,
     CacheIdOutOfRange,
     RecursiveCache,
@@ -80,6 +85,8 @@ impl std::fmt::Display for SampleError {
             Self::ExactBufferSizeRequired => {
                 f.write_str("this density sampler requires exactly a volume-sized output")
             }
+            Self::InvalidSplineInterval => f.write_str("missing spline interval"),
+            Self::InvalidClampBounds => f.write_str("invalid density clamp bounds"),
             Self::ZeroGradientPeriod => {
                 f.write_str("repeating gradient has a zero coordinate period")
             }
@@ -385,14 +392,15 @@ fn visit(
     mut cell: impl FnMut(usize, [i32; 3]) -> Result<(), SampleError>,
 ) -> Result<(), SampleError> {
     let [sx, sy, sz] = volume.sizes();
-    let mut index = 0;
-    for z in 0..sz {
-        let bz = volume.block(Axis::Z, z).unwrap();
-        for x in 0..sx {
-            let bx = volume.block(Axis::X, x).unwrap();
+    // Vanilla 26.4 `DensitySampler.sampleVolumeNaive` loop order: X outer,
+    // Z middle, Y inner, which is also the buffer's layout.
+    for x in 0..sx {
+        let bx = volume.block(Axis::X, x).unwrap();
+        for z in 0..sz {
+            let bz = volume.block(Axis::Z, z).unwrap();
             for y in 0..sy {
+                let index = volume.index([x, y, z]).unwrap();
                 cell(index, [bx, volume.block(Axis::Y, y).unwrap(), bz])?;
-                index += 1;
             }
         }
     }
@@ -441,6 +449,19 @@ pub struct GradientSampler {
     factor: f32,
 }
 impl GradientSampler {
+    /// GradientFunction.compileSampler gives coincident endpoints a one-block span.
+    pub fn compile(
+        axis: Axis,
+        tiling: TilingMode,
+        from: i32,
+        to: i32,
+        from_value: f32,
+        to_value: f32,
+    ) -> Self {
+        let to = if from == to { from.wrapping_add(1) } else { to };
+        Self::new(axis, tiling, from, to, from_value, to_value)
+    }
+
     pub fn new(
         axis: Axis,
         tiling: TilingMode,
@@ -521,14 +542,16 @@ impl DensitySampler for GradientSampler {
             match self.axis {
                 Axis::X => {
                     for z in 0..sz {
-                        let start = (coordinate + z * sx) * sy;
+                        let start = (z + coordinate * sz) * sy;
                         buffer[start..start + sy].fill(value);
                     }
                 }
                 Axis::Y => unreachable!("filled above"),
                 Axis::Z => {
-                    let start = coordinate * sx * sy;
-                    buffer[start..start + sx * sy].fill(value);
+                    for x in 0..sx {
+                        let start = (coordinate + x * sz) * sy;
+                        buffer[start..start + sy].fill(value);
+                    }
                 }
             }
         }

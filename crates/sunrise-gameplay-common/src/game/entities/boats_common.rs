@@ -208,10 +208,11 @@ impl crate::game::CommonGame<'_> {
         }
     }
 
+    /// `Entity.updateFallDistanceAndCheckFallDamage` and
     /// `AbstractBoat.checkFallDamage` after a move that went `moved_y` (with
-    /// `b` already where it landed): on the ground the fall resets; a move
-    /// down over anything but water (the block under its `blockPosition`)
-    /// adds to it.
+    /// `b` already where it landed): a move down adds to the fall in double,
+    /// the whole fall scales by the fluids multiplier of the block under its
+    /// `blockPosition` (water 0, lava 0.5), and on the ground it resets.
     pub fn boat_fall(
         &self,
         lp: &crate::game::CommonTurn,
@@ -219,20 +220,21 @@ impl crate::game::CommonGame<'_> {
         pos: Vec3,
         moved_y: f64,
     ) -> f64 {
-        if b.ground.on_ground {
-            return 0.0;
-        }
+        let mut fall = b.fall_distance;
         if moved_y < 0.0 {
-            let below = self.res.facts().get(lp.lv.world.block(
-                pos.x.floor() as i32,
-                (pos.y.floor() as i32).wrapping_sub(1),
-                pos.z.floor() as i32,
-            ));
-            if below.fluid != Fluid::Water {
-                return b.fall_distance - f64::from(moved_y as f32);
-            }
+            fall -= moved_y;
         }
-        b.fall_distance
+        let below = self.res.facts().get(lp.lv.world.block(
+            pos.x.floor() as i32,
+            (pos.y.floor() as i32).wrapping_sub(1),
+            pos.z.floor() as i32,
+        ));
+        fall *= match below.fluid {
+            Fluid::Water => 0.0,
+            Fluid::Lava => 0.5,
+            _ => 1.0,
+        };
+        if b.ground.on_ground { 0.0 } else { fall }
     }
 
     /// Refuse a removed tick target before carrying its body back into the column.

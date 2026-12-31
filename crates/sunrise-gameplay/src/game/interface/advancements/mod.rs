@@ -322,6 +322,7 @@ impl crate::game::ServerGame<'_> {
                     &sources,
                 ))
             };
+            self.sync_advancement_registries();
             self.inventory_index();
         }
         self.common.adv.tree.clone()
@@ -366,9 +367,8 @@ impl crate::game::ServerGame<'_> {
             .unwrap_or_default();
         // The known recipes are the player's own (`recipeBook`), not the
         // rewards of done advancements: /recipe take sticks.
-        let tree = self.common.adv.tree.clone();
         lp.common.pl.adv_progress = progress;
-        self.common.ui.registries.advancements = tree.list.iter().map(|a| a.id.clone()).collect();
+        self.sync_advancement_registries();
     }
     pub fn save_advancements(&self, lp: &crate::game::server_side::ServerTurn) {
         if !lp.common.pl.adv_loaded
@@ -384,7 +384,7 @@ impl crate::game::ServerGame<'_> {
             .common
             .pl
             .adv_progress
-            .to_ordered_json(&self.common.adv.tree, sunrise_world::DATA_VERSION);
+            .to_ordered_json(&self.common.adv.tree, sunrise_world::WORLD_DATA_VERSION);
         if let Ok(text) = serde_json::to_string_pretty(&json) {
             let _ =
                 self.in_adv_file(|path| sunrise_sim::save::write_durable(path, text.as_bytes()));
@@ -3340,6 +3340,8 @@ use sunrise_gameplay_common::game::tables::WorldTablesExt as _;
 use sunrise_gameplay_common::game::weather::WeatherGameExt as _;
 
 use sunrise_gameplay_common::game::GameGameExt1 as _;
+
+use sunrise_gameplay_common::game::command_registries::CommandRegistriesGameExt1 as _;
 
 use sunrise_gameplay_common::game::commands_common::CommandsCommonGameExt2 as _;
 

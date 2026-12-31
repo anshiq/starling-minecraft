@@ -869,6 +869,13 @@ fn a_tall_level_saves_and_loads_its_whole_height() {
         panic!("no WORLD_SURFACE");
     };
     assert_eq!(surface[0] & 0xfff, 2065);
+    assert_eq!(number(saved.tag.get("DataVersion")), Some(5136));
+    assert!(saved.tag.get("status").is_some() && saved.tag.get("Status").is_none());
+    assert!(
+        sections
+            .iter()
+            .all(|s| s.get("biomes").is_some() && s.get("noise_biomes").is_none())
+    );
     let back = decode_with(
         &saved,
         assets.registry,
@@ -1157,7 +1164,7 @@ fn saved_far_surface_reads_builds_and_water_without_gameplay_chunks() {
     let mut proto = encode(&chunk, assets.registry, &biomes, &Default::default());
     put(
         &mut proto.tag,
-        "Status",
+        "status",
         string(ChunkStatus::Terrain.name()),
     );
     put(&mut proto.tag, "xPos", Tag::Int(-3));
@@ -1654,6 +1661,27 @@ fn older_worlds_are_upgraded_on_opening() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 #[test]
+fn a_5023_world_is_upgraded_to_26_4_on_opening() {
+    assert_eq!(super::WORLD_DATA_VERSION, 5136);
+    let dir = tempfile::tempdir().unwrap();
+    let level = |v: i32| {
+        Tag::compound([(
+            "Data",
+            Tag::compound([
+                ("DataVersion", Tag::Int(v)),
+                ("Version", Tag::compound([("Id", Tag::Int(v))])),
+            ]),
+        )])
+    };
+    super::write_dat(&dir.path().join("level.dat"), level(5023)).unwrap();
+    assert!(super::needs_world_upgrade(dir.path()));
+    super::upgrade_older_world(dir.path()).unwrap();
+    let after = super::read_dat(&dir.path().join("level.dat"))
+        .and_then(|r| super::number(r.get("Data")?.get("DataVersion")));
+    assert_eq!(after, Some(i64::from(super::WORLD_DATA_VERSION)));
+    assert!(!super::needs_world_upgrade(dir.path()));
+}
+#[test]
 fn region_files_kept_open_stay_under_vanillas_cache_size() {
     let open_fds = || std::fs::read_dir("/dev/fd").map_or(0, |d| d.count());
     let dir = std::env::temp_dir().join(format!("sunrise-save-fds-{}", std::process::id()));
@@ -2015,10 +2043,10 @@ fn campfire_block_entity_round_trips() {
         crate::lan::chunks::entity_tag(&campfire, false, &Default::default()).expect("update tag");
     assert!(update.get("Items").is_some() && update.get("CookingTimes").is_none());
 }
-/// `LecternBlockEntity.loadAdditional`: `Page` is clamped to
-/// `0..getPageCount(book) - 1`, so a stored page outside the book loads as
-/// the first or last page the block holds. A bookless lectern counts no
-/// pages and loads page -1.
+/// `LecternBlockEntity.loadAdditional`: `Page` goes through
+/// `getPageInRange` (`Math.clamp(Page, 0, Math.max(pageCount - 1, 0))`), so
+/// a stored page outside the book loads as the first or last page the block
+/// holds. A bookless lectern counts no pages and loads page 0.
 #[test]
 fn a_lecterns_page_loads_within_its_book() {
     let page_of = |tag: &str| {
@@ -2051,10 +2079,10 @@ fn a_lecterns_page_loads_within_its_book() {
         )),
         0
     );
-    // No book counts no pages, so any page loads as -1, as vanilla's.
+    // No book counts no pages, so any page loads as 0, as vanilla's.
     assert_eq!(
         page_of(r#"{id:"minecraft:lectern",x:1,y:64,z:2,Page:4}"#),
-        -1
+        0
     );
     // A page already inside the book is kept, and saved back as it is.
     let tag = format!(
@@ -3091,8 +3119,10 @@ fn a_mods_fluid_ticks_are_saved_by_name() {
         },
     });
     let fluid = fluid.unwrap();
+    // Scheduled fluid ticks carry the fluid's unified type id (26.4 has one registry
+    // entry per fluid), so a flowing kind's tick saves and loads as its fluid.
     let tick = |kind: FluidKind| SavedTick {
-        kind: sunrise_core::ticks::TickTypeId(kind.tick_id()),
+        kind: sunrise_core::ticks::TickTypeId(kind.tick_type_id()),
         pos: BlockPos::new(1, 64, 2),
         delay: 3,
         priority: sunrise_core::ticks::TickPriority::Normal,
@@ -3111,9 +3141,9 @@ fn a_mods_fluid_ticks_are_saved_by_name() {
     assert_eq!(
         names,
         [
-            "savetest:flowing_oil",
             "savetest:oil",
-            "minecraft:flowing_water",
+            "savetest:oil",
+            "minecraft:water",
             "minecraft:lava"
         ]
     );
@@ -5379,7 +5409,7 @@ fn older_records_of_a_current_world_upgrade_as_they_are_read() {
     let chunk = save.raw_chunk(0, 0).expect("the chunk reads");
     assert_eq!(
         number(chunk.tag.get("DataVersion")),
-        Some(i64::from(DATA_VERSION))
+        Some(i64::from(WORLD_DATA_VERSION))
     );
     let Some(Tag::List(sections)) = chunk.tag.get("sections") else {
         panic!("no sections: {:?}", chunk.tag);
@@ -5486,7 +5516,7 @@ fn old_chunks_are_found_in_the_saved_records_and_old_poi_upgrade() {
     let current = Record::Tag(Arc::new(NamedTag {
         name: "".into(),
         tag: Tag::compound([
-            ("DataVersion", Tag::Int(DATA_VERSION)),
+            ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
             ("xPos", Tag::Int(1)),
             ("zPos", Tag::Int(0)),
             ("yPos", Tag::Int(0)),
@@ -5523,7 +5553,7 @@ fn old_chunks_are_found_in_the_saved_records_and_old_poi_upgrade() {
     assert!(poi.tag.get("Sections").and_then(|s| s.get("0")).is_some());
     assert_eq!(
         number(poi.tag.get("DataVersion")),
-        Some(i64::from(DATA_VERSION))
+        Some(i64::from(WORLD_DATA_VERSION))
     );
     let _ = std::fs::remove_dir_all(&world);
 }

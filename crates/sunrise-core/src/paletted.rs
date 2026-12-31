@@ -1,7 +1,8 @@
-//! Resident `PalettedContainer` of Java Edition 26.3: single-value, linear and
+//! Resident `PalettedContainer` of Java Edition 26.4: single-value, linear and
 //! hash-map palettes with vanilla's bit-width thresholds, and the global
 //! palette beyond them, over `SimpleBitStorage` words (values never span
-//! longs). One container type serves blocks (16^3 entries) and biomes (4^3).
+//! longs). One container type serves blocks (16^3 entries), 26.4's biomes
+//! (16^3, one per block) and noise biomes (4^3, one per quart cell).
 //!
 //! Growth follows `PalettedContainer.onResize`: a full palette asks for one
 //! more bit, the new configuration is built by re-adding the distinct values
@@ -15,8 +16,12 @@ pub enum Kind {
     /// `Strategy.createForBlockStates`: 4096 entries, linear palettes up to 4
     /// bits and hash-map palettes from 5 to 8.
     Blocks,
-    /// `Strategy.createForBiomes`: 64 entries, linear palettes up to 3 bits.
+    /// `Strategy.createForNoiseBiomes` (26.3's `createForBiomes`): 64 entries, one per quart
+    /// cell, linear palettes up to 3 bits.
     Biomes,
+    /// 26.4's `Strategy.createForBiomes`: 4096 entries, one per block, linear palettes up to 4
+    /// bits and hash-map palettes from 5 to 8, each exactly as wide as asked.
+    BlockBiomes,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Strategy {
@@ -45,9 +50,15 @@ impl Strategy {
             global_bits,
         }
     }
+    pub const fn block_biomes(global_bits: u8) -> Self {
+        Self {
+            kind: Kind::BlockBiomes,
+            global_bits,
+        }
+    }
     pub const fn entries(self) -> usize {
         match self.kind {
-            Kind::Blocks => 4096,
+            Kind::Blocks | Kind::BlockBiomes => 4096,
             Kind::Biomes => 64,
         }
     }
@@ -56,7 +67,7 @@ impl Strategy {
             (_, 0) => Config::Single,
             (Kind::Blocks, 1..=4) => Config::List(4),
             (Kind::Blocks, 5..=8) => Config::List(bits),
-            (Kind::Biomes, 1..=3) => Config::List(bits),
+            (Kind::Biomes, 1..=3) | (Kind::BlockBiomes, 1..=8) => Config::List(bits),
             _ => Config::Global,
         }
     }
@@ -154,7 +165,7 @@ fn mask_of(bits: usize) -> u64 {
     }
 }
 /// Values below this are looked up in a table indexed by value once a
-/// palette outgrows the scan: every block state and biome id of 26.3.
+/// palette outgrows the scan: every block state and biome id of 26.4.
 const DENSE_VALUES: u32 = 1 << 16;
 thread_local! {
     /// `palette_ids`' table: 1 + the id of each value seen, 0 for the others.
@@ -728,6 +739,11 @@ impl PalettedContainer {
     /// container unpacked from disk.
     pub fn from_values(strategy: Strategy, values: &[u32]) -> Self {
         assert_eq!(values.len(), strategy.entries());
+        if let Some(&first) = values.first()
+            && values[1..].iter().all(|&v| v == first)
+        {
+            return Self::new(strategy, first);
+        }
         let (palette, ids) = palette_ids(values);
         Self::build(strategy, palette, &ids)
     }
@@ -1560,7 +1576,7 @@ mod tests {
         for strategy in [BLOCKS, BIOMES] {
             let entries = strategy.entries();
             let max_len = match strategy.kind {
-                Kind::Blocks => 256,
+                Kind::Blocks | Kind::BlockBiomes => 256,
                 Kind::Biomes => 8,
             };
             for len in 2..=max_len {
@@ -2290,5 +2306,20 @@ mod tests {
         padded[0] |= 1 << 63;
         assert!(adopt(palette.clone(), 5, fives).is_some());
         assert!(adopt(palette, 5, padded).is_none());
+    }
+
+    #[test]
+    fn from_values_uniform_slice_produces_single_value_container() {
+        let uniform = [42u32; 4096];
+        let container = PalettedContainer::from_values(Strategy::block_biomes(6), &uniform);
+        assert!(matches!(container.palette, Palette::Single(42)));
+        assert_eq!(container.get(0), 42);
+        assert_eq!(container.get(4095), 42);
+
+        let mut mixed = [42u32; 4096];
+        mixed[4095] = 7;
+        let mixed_container = PalettedContainer::from_values(Strategy::block_biomes(6), &mixed);
+        assert_eq!(mixed_container.get(0), 42);
+        assert_eq!(mixed_container.get(4095), 7);
     }
 }

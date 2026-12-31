@@ -359,21 +359,23 @@ impl ClientGame<'_> {
             self.client.avatar.add_walked(dx, dz);
         }
     }
-    /// `Hud.extractCameraOverlays`: the spyglass scope, its size easing
-    /// towards 1.125 by half the frame's game ticks and reset to 0.5 while
-    /// not scoping in first person.
+    /// `Hud.update` and the spyglass scope of `Hud.extractCameraOverlays`:
+    /// the size eases towards 1.125 by half the frame's game ticks while
+    /// scoping in first person and is reset to 0.5 otherwise.
     pub(in crate::game::client_side) fn draw_spyglass(
         &mut self,
         lp: &mut crate::game::ClientTurn,
         batch: &mut HudBatch,
     ) {
-        self.client.scope_scale +=
-            0.5 * self.client.frame_ticks * (1.125 - self.client.scope_scale);
-        if !self.client.camera_type.is_first_person() {
-            return;
-        }
-        if !self.scoping(lp) {
-            self.client.scope_scale = 0.5;
+        let first_person = self.client.camera_type.is_first_person();
+        let scoping = self.scoping(lp);
+        hud_overlays::update_scope_scale(
+            &mut self.client.scope_scale,
+            first_person,
+            scoping,
+            self.client.frame_ticks,
+        );
+        if !(first_person && scoping) {
             return;
         }
         let atlas = &self.client.gui.atlas;

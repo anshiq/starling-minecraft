@@ -5,7 +5,7 @@ use sunrise_client::keybinds::VanillaMappingSlot;
 pub(in crate::game) const GUI_KEYS: [&str; 5] = [
     "key.toggleGui",
     "key.advancements",
-    "key.socialInteractions",
+    "key.otherPlayers",
     "key.chat",
     "key.command",
 ];
@@ -201,11 +201,11 @@ impl crate::game::ClientGame<'_> {
                 match name {
                     "key.toggleGui" => self.toggle_hide_gui(),
                     "key.advancements" => self.open_advancements(lp, false),
-                    "key.socialInteractions" if self.is_multiplayer_server() => {
+                    "key.otherPlayers" if self.is_multiplayer_server() => {
                         self.hide_social_tutorial();
                         self.open_social(lp, false);
                     }
-                    "key.socialInteractions" => {
+                    "key.otherPlayers" => {
                         let message = sunrise_game_data::text::Text::translate(
                             "multiplayer.socialInteractions.not_available",
                             &[],

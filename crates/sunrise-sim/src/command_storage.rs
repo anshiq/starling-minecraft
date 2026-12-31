@@ -118,7 +118,7 @@ impl CommandStorage {
                         "data",
                         Tag::compound([("contents", Tag::Compound(contents))]),
                     ),
-                    ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+                    ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
                 ]),
             ) {
                 log::warn!("command storage {namespace} was not written: {e}");

@@ -9,7 +9,6 @@ pub type Pos = (i32, i32, i32);
 /// The sound event of a plain click, a failed dispense and a launched projectile.
 pub const CLICK: i32 = 1000;
 pub const FAIL: i32 = 1001;
-pub const LAUNCH: i32 = 1002;
 
 pub fn step(d: Direction) -> [i32; 3] {
     match d {

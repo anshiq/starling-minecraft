@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicI16, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use sunrise_core::nbt::{Compound, Tag};
-use sunrise_core::paletted::{PalettedContainer, Strategy};
+use sunrise_core::paletted::{Kind, PalettedContainer, Strategy};
 use sunrise_world::{heightmap::Heightmap, registry::BlockStateId};
 
 pub mod block_entity;
@@ -295,8 +295,11 @@ impl Default for ColumnLayout {
     }
 }
 
-/// Biomes are 4x4x4 containers with 16-bit IDs, including saved placeholders.
+/// Biomes are 4x4x4 containers with 16-bit IDs, including saved placeholders: a biome per
+/// quart cell, which `BiomeManager.getBiome`'s zoom reads (single player, servers through 26.3).
 pub const BIOME_STRATEGY: Strategy = Strategy::biomes(16);
+/// A 26.4 server's biomes: a biome per block, zoomed by the server, read as they are.
+pub const BLOCK_BIOME_STRATEGY: Strategy = Strategy::block_biomes(16);
 
 /// Block states are `PalettedContainer`s over the registry: vanilla's 16-bit
 /// global palette, wider with enough content mods.
@@ -404,22 +407,28 @@ pub mod test_support {
 }
 
 /// One allocation per kind of uniform section (a single block, a single
-/// biome and one light value), shared by every column that has it, keyed by
-/// (block, biome, light). A tall column is mostly such sections: air with
+/// biome, one light value and whether biomes are per block, as 26.4 servers
+/// send them), shared by every column that has it, keyed by (block, biome,
+/// light, per-block biomes). A tall column is mostly such sections: air with
 /// full sky light above the terrain. Edits copy them (`Arc::make_mut`).
-type SharedSections = crate::fast_hash::FxHashMap<(u32, u32, u8), Arc<Section>>; // LOOKUP
+type SharedSections = crate::fast_hash::FxHashMap<(u32, u32, u8, bool), Arc<Section>>; // LOOKUP
 static SHARED: std::sync::Mutex<Option<(u64, SharedSections)>> = std::sync::Mutex::new(None);
 
 /// Replaces the uniform sections of `sections` with the shared ones.
 pub fn share_uniform(sections: &mut [Arc<Section>]) {
-    let key = |s: &Section| -> Option<(u32, u32, u8)> {
+    let key = |s: &Section| -> Option<(u32, u32, u8, bool)> {
         let Light::Uniform(light) = s.light else {
             return None;
         };
         if s.blocks.bits() != 0 || s.biomes.bits() != 0 {
             return None;
         }
-        Some((s.blocks.uniform()?, s.biomes.uniform()?, light))
+        Some((
+            s.blocks.uniform()?,
+            s.biomes.uniform()?,
+            light,
+            s.biomes.strategy().kind == Kind::BlockBiomes,
+        ))
     };
     let generation = crate::assets::block_states_generation();
     let Ok(mut guard) = SHARED.lock() else {
@@ -648,7 +657,36 @@ impl Default for Section {
     }
 }
 impl Section {
-    #[inline]
+    /// Index in the resident biome palette for a section-local block index.
+    pub fn biome_at_block(&self, index: usize) -> u32 {
+        let index = if self.biomes.strategy().entries() == 64 {
+            (index >> 6 & 48) | (index >> 4 & 12) | (index >> 2 & 3)
+        } else {
+            index
+        };
+        self.biomes.get(index)
+    }
+
+    /// A biome per quart cell (y, then z, then x): the stored cells, or for a section holding a biome
+    /// per block, the biome of each cell's block `4 * q + 2` on every axis, where 26.4's zoom
+    /// keeps the cell's own biome.
+    pub fn quart_biomes(&self, out: &mut [u32; 64]) {
+        if self.biomes.strategy().entries() == 64 {
+            self.biomes.unpack(out);
+            return;
+        }
+        if let Some(v) = self.biomes.uniform() {
+            out.fill(v);
+            return;
+        }
+        for (q, cell) in out.iter_mut().enumerate() {
+            let (x, z, y) = (q & 3, q >> 2 & 3, q >> 4);
+            *cell = self
+                .biomes
+                .get((4 * y + 2) << 8 | (4 * z + 2) << 4 | (4 * x + 2));
+        }
+    }
+    #[inline(always)]
     pub fn get(&self, i: usize) -> u32 {
         self.blocks.get(i)
     }
@@ -1325,23 +1363,53 @@ impl Chunk {
             }
         }
     }
-    /// Biome table index at a block position (`ChunkAccess.getNoiseBiome` with
-    /// the quart y clamped to the column).
+    /// Biome table index at a block position, y clamped to the column: the block's own biome where
+    /// the column holds one per block (26.4's `ChunkAccess.getBiome`, a 26.4 server's), else its quart
+    /// cell's (`ChunkAccess.getNoiseBiome` through 26.3, which `BiomeManager`'s zoom reads).
     #[inline]
     pub fn biome(&self, x: i32, y: i32, z: i32) -> u16 {
-        self.biome_quart([x >> 2, y >> 2, z >> 2])
+        let y = (y - self.min_y).clamp(0, self.sections.len() as i32 * 16 - 1);
+        let biomes = &self.sections[(y >> 4) as usize].biomes;
+        let index = if biomes.strategy().kind == Kind::BlockBiomes {
+            (y & 15) << 8 | (z & 15) << 4 | (x & 15)
+        } else {
+            ((y & 15) >> 2) << 4 | ((z & 15) >> 2) << 2 | (x & 15) >> 2
+        };
+        biomes.get(index as usize) as u16
     }
-    /// A biome at quart coordinates, with Y clamped before converting to a section index.
+    /// A biome at quart coordinates, with Y clamped before converting to a section index: for a
+    /// column holding a biome per block, the biome of the cell's block `4 * q + 2` on every axis.
     #[inline]
     pub fn biome_quart(&self, [qx, qy, qz]: [i32; 3]) -> u16 {
         let qy = (qy - (self.min_y >> 2)).clamp(0, self.sections.len() as i32 * 4 - 1);
-        self.sections[(qy >> 2) as usize]
-            .biomes
-            .get(((qy & 3) << 4 | (qz & 3) << 2 | (qx & 3)) as usize) as u16
+        let biomes = &self.sections[(qy >> 2) as usize].biomes;
+        let index = if biomes.strategy().kind == Kind::BlockBiomes {
+            (4 * (qy & 3) + 2) << 8 | (4 * (qz & 3) + 2) << 4 | (4 * (qx & 3) + 2)
+        } else {
+            (qy & 3) << 4 | (qz & 3) << 2 | (qx & 3)
+        };
+        biomes.get(index as usize) as u16
+    }
+    /// Whether the column holds a biome per block (from a 26.4 server) rather than per quart cell:
+    /// its biomes are read as they are, with no zoom.
+    pub fn block_biomes(&self) -> bool {
+        self.sections
+            .first()
+            .is_some_and(|s| s.biomes.strategy().kind == Kind::BlockBiomes)
     }
     /// Sets the biome of one quart cell (`qy` counts from the column's bottom).
+    /// A column holding a biome per block takes it in each of the cell's 64 blocks.
     pub fn set_biome_cell(&mut self, qx: i32, qy: i32, qz: i32, biome: u16) {
         let section = Arc::make_mut(&mut self.sections[(qy >> 2) as usize]);
+        if section.biomes.strategy().kind == Kind::BlockBiomes {
+            let [x, y, z] = [qx & 3, qy & 3, qz & 3].map(|q| q * 4);
+            for i in 0..64 {
+                let (dx, dy, dz) = (i & 3, i >> 4, i >> 2 & 3);
+                let at = (y + dy) << 8 | (z + dz) << 4 | (x + dx);
+                section.biomes.set(at as usize, u32::from(biome));
+            }
+            return;
+        }
         section.biomes.set(
             ((qy & 3) << 4 | (qz & 3) << 2 | (qx & 3)) as usize,
             u32::from(biome),
@@ -1371,6 +1439,10 @@ pub struct SavedProto {
     pub block_entities: Vec<Tag>,
     /// Entities placed by structures, with absolute `Pos`.
     pub entities: Vec<Tag>,
+    /// Quart noise biomes retained while a proto chunk is below `features`.
+    pub noise_biomes: Option<Vec<PalettedContainer>>,
+    /// Below-zero retrogen metadata retained while the saved chunk resumes.
+    pub retrogen: Option<sunrise_world::retrogen::BelowZeroRetrogen>,
 }
 
 /// Original metadata for a container whose loot has not been accessed.

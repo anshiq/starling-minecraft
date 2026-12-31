@@ -406,7 +406,7 @@ fn an_admitted_archive_keys_resource_caches_by_bytes_not_entry_metadata() {
 }
 
 /// Each game folder reaches the one set of prepared resources through its own link
-/// (`.local/sunrise-client/26.3`), and keeps its own copy of the mods.
+/// (`.local/sunrise-client/26.4`), and keeps its own copy of the mods.
 #[cfg(unix)]
 fn game_folder(
     parent: &Path,
@@ -415,7 +415,7 @@ fn game_folder(
     files: &[(&'static str, String)],
 ) -> (PathBuf, Vec<ContentMod>) {
     let folder = parent.join(name);
-    let link = folder.join(".local/sunrise-client/26.3");
+    let link = folder.join(".local/sunrise-client/26.4");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(resources, &link).unwrap();
     (link, mod_in(&folder, files))
@@ -2989,24 +2989,29 @@ fn debug_density_line_lists_the_noise_settings_functions() {
     };
     let terrain = crate::vanillagen::VanillaTerrain::new(terrain_resources, 1234).unwrap();
     let line = terrain.density_debug_line([0, 70, 0]).unwrap();
-    let labels: Vec<&str> = line
-        .strip_prefix("Density ")
-        .unwrap()
-        .split(' ')
-        .step_by(2)
-        .collect();
-    assert_eq!(
-        labels,
-        ["N:", "T:", "V:", "C:", "E:", "D:", "W:", "PV:", "PS:"],
-        "{line}"
-    );
-    assert!(
-        line.split(' ')
-            .skip(2)
-            .step_by(2)
-            .all(|v| v.split('.').nth(1).is_some_and(|d| d.len() == 3)),
-        "{line}"
-    );
+    let mut rest = line.strip_prefix("Density ").unwrap();
+    for label in [
+        "Final Density",
+        "Temperature",
+        "Vegetation",
+        "Continents",
+        "Erosion",
+        "Depth",
+        "Ridges",
+        "Peaks/Valleys",
+        "Prelim Surface",
+    ] {
+        let (name, values) = rest.split_once(": ").unwrap();
+        assert_eq!(name, label, "{line}");
+        let (value, tail) = values.split_once(' ').unwrap_or((values, ""));
+        assert!(
+            value.parse::<f64>().is_ok()
+                && value.split_once('.').is_some_and(|(_, d)| d.len() == 3),
+            "{line}"
+        );
+        rest = tail;
+    }
+    assert!(rest.is_empty(), "{line}");
 }
 
 #[test]
@@ -4444,7 +4449,7 @@ fn named_definitions_follow_the_block_state_fanout() {
 
     let mut render: J = serde_json::from_str(
         r#"{"minecraft:test":{
-        "default":0,"can_occlude":true,"bars_tag":false,"rule":"never",
+        "default":0,"can_occlude":true,"bars_tag":false,"face_occluding_ice_tag":false,"rule":"never",
         "states":[0,1]}}"#,
     )
     .unwrap();

@@ -288,11 +288,12 @@ public final class VanillaProjectileTargetsOracle {
                         tickSounds.add(s);
                     } else if (msg instanceof ClientboundExplodePacket p) {
                         JsonObject s = new JsonObject();
-                        s.addProperty("id", p.explosionSound().value().location().toString());
+                        // 26.4: a blast without a sound carries none, instead of a sound and a flag.
+                        s.addProperty("id", p.explosionSound().map(h -> h.value().location().toString()).orElse(""));
                         s.addProperty("source", "explosion");
                         s.add("center_bits", vecBits(p.center()));
                         s.addProperty("radius_bits", fBits(p.radius()));
-                        s.addProperty("play_sound", p.playSound());
+                        s.addProperty("play_sound", p.explosionSound().isPresent());
                         tickSounds.add(s);
                     } else if (msg instanceof ClientboundEntityEventPacket p) {
                         int eid = fEntityEventId.getInt(p);

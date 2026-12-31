@@ -269,7 +269,7 @@ impl ArrowState {
             fire_ticks: 0,
             synced_fire: false,
             fall_distance: 0.0,
-            fluids: EntityFluidInteraction::new([WATER, LAVA]),
+            fluids: EntityFluidInteraction::default(),
             was_touching_water: false,
             was_eye_in_water: false,
             first_tick: true,

@@ -44,7 +44,7 @@ pub mod tests {
         let mut data = sunrise_core::nbt::Compound::new();
         data.insert(
             "DataVersion".into(),
-            sunrise_core::nbt::Tag::Int(sunrise_world::DATA_VERSION),
+            sunrise_core::nbt::Tag::Int(sunrise_world::WORLD_DATA_VERSION),
         );
         sunrise_sim::save::write_dat(
             &root.join("level.dat"),

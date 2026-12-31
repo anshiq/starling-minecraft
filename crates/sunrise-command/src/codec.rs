@@ -583,7 +583,7 @@ mod slot_range_tests {
                 "{name} crossed argument parsing"
             );
             let (raw, _) = sunrise_core::nbt::parse_snbt(&input).unwrap();
-            let message = format!("Unknown element name:{name}");
+            let message = format!("Unknown element name: {name}");
             assert_eq!(
                 decode("minecraft:slot_source", &raw, &reg),
                 Err(either(

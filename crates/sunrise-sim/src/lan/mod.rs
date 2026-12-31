@@ -286,11 +286,11 @@ pub type SessionVerifier = Arc<
         + Sync,
 >;
 
-/// online-mode=true: the key pair the server made at startup
+/// online-mode=true: the X25519 key pair the server made at startup
 /// (MinecraftServer.initializeKeyPair) and how players are verified.
 pub struct OnlineMode {
-    pub key: sunrise_protocol::rsa::RsaPrivateKey,
-    /// The public key as X.509 (PublicKey.getEncoded), sent in the hello.
+    pub key: sunrise_protocol::crypto::KeyExchange,
+    /// The public key as X.509 (PublicKey.getEncoded), sent in the key packet.
     pub public_der: Vec<u8>,
     /// prevent-proxy-connections: the session service also checks the address.
     pub prevent_proxy: bool,
@@ -300,10 +300,10 @@ pub struct OnlineMode {
 impl OnlineMode {
     /// MinecraftServer.initializeKeyPair.
     pub fn generate(prevent_proxy: bool, verify: SessionVerifier) -> Result<Self, String> {
-        let key = sunrise_protocol::rsa::RsaPrivateKey::generate(1024)
+        let key = sunrise_protocol::crypto::KeyExchange::generate()
             .map_err(|e| format!("Failed to generate key pair: {e}"))?;
         Ok(Self {
-            public_der: key.public_der(),
+            public_der: key.public_key_der().to_vec(),
             key,
             prevent_proxy,
             verify,

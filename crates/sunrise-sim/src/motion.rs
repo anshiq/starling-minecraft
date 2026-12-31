@@ -23,7 +23,7 @@ use std::{
     sync::Arc,
 };
 use sunrise_core::{
-    geometry::{Aabb, Direction, Vec3, VoxelShape, traverse_blocks, trig},
+    geometry::{Aabb, Direction, Vec3, VoxelShape, trig},
     position::BlockPos,
     random::LegacyRandom,
     random::RandomSource,
@@ -806,9 +806,10 @@ impl PlayerMotion {
     pub fn is_fully_frozen(&self) -> bool {
         self.ticks_frozen >= Self::TICKS_REQUIRED_TO_FREEZE
     }
-    /// `LivingEntity.canFreeze`: not a spectator, no freeze-immune armor.
+    /// `LivingEntity.canFreeze`: not a spectator, no freeze-immune armor, and
+    /// not on fire (`Entity.canFreeze`, 26.4).
     pub fn can_freeze(&self) -> bool {
-        !self.spectator && !self.freeze_immune
+        !self.spectator && !self.freeze_immune && self.fire_ticks <= 0
     }
     /// What powder snow's contextual collision asks of the player.
     pub fn powder_snow_subject(&self) -> crate::collisions::PowderSnowSubject<'static> {
@@ -3157,6 +3158,16 @@ mod tests {
             assert!(!player.in_powder_snow);
             assert_eq!(player.ticks_frozen, expected);
         }
+        // The Freezing effect holds the frost out of powder snow
+        // (`hasEffect(MobEffects.FREEZING)` in LivingEntity.aiStep).
+        player.status.freezing = true;
+        player.ticks_frozen = 10;
+        tick(&mut player, &mut scene);
+        assert_eq!(player.ticks_frozen, 10);
+        player.status.freezing = false;
+        tick(&mut player, &mut scene);
+        assert_eq!(player.ticks_frozen, 8);
+        player.ticks_frozen = 0;
         // What cannot freeze (a freeze-immune player) takes no frost in it.
         player.position = in_snow;
         player.old_position = in_snow;
@@ -3854,6 +3865,7 @@ mod tests {
             bypassed: false,
             pierce: false,
             angle: 0.0,
+            weapon_knocks_back_even_with_zero_damage: false,
         };
         let outcome = player
             .hurt_blocking(
@@ -4121,7 +4133,8 @@ mod tests {
                 resources,
                 health: &resources.health,
             };
-            sunrise_world::entity_fluid_tick::EntityFluidTickWorld::water_splash(&mut w).unwrap();
+            sunrise_world::entity_fluid_tick::EntityFluidTickWorld::water_splash(&mut w, None)
+                .unwrap();
             assert_eq!(w.player.events.is_empty(), spectator);
         }
     }

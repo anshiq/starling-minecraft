@@ -124,7 +124,7 @@ impl crate::game::ServerGame<'_> {
         let json = play
             .common
             .adv_progress
-            .to_ordered_json(&self.common.adv.tree, sunrise_world::DATA_VERSION);
+            .to_ordered_json(&self.common.adv.tree, sunrise_world::WORLD_DATA_VERSION);
         if let Err(error) = write_player_json(root, RecordDir::Advancements, uuid, &json) {
             log::warn!("Sunrise: {error}");
         }

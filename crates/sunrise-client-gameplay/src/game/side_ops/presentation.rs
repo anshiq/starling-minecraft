@@ -23,6 +23,9 @@ impl SideOps for crate::game::client_side::ClientState {
             game.client_sync_pack_tag_ids();
         }
     }
+    fn side_pack_recipe_ids(_game: &Self::Game<'_>) -> Vec<String> {
+        Vec::new()
+    }
     fn side_sync_hub_clocks(lp: &mut crate::game::ClientTurn, game: &mut Self::Game<'_>) {
         {
             game.client_sync_hub_clocks();

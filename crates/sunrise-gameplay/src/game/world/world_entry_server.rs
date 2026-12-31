@@ -120,6 +120,7 @@ impl crate::game::ServerGame<'_> {
             self.send_datapack_snapshots();
         }
         self.common.adv.tree = advancements;
+        self.sync_advancement_registries();
         self.common.adv.reset_tree();
         self.refresh_attachment_codec_context(lp);
         self.announce_data_bound(

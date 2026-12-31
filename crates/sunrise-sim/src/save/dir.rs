@@ -1236,7 +1236,7 @@ impl SaveDir {
     ) -> Option<LodSurfaces> {
         let root = self.far_record(x, z)?;
         // Proto saves may still be missing decoration from their neighbors.
-        if text(root.tag.get("Status"))
+        if super::chunk_status(&root.tag)
             .is_some_and(|status| status != "minecraft:full" && status != "full")
         {
             return None;

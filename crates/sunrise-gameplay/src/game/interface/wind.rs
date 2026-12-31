@@ -1005,7 +1005,7 @@ impl ServerGame<'_> {
                 * 0.7;
             self.server_play_sound(src.sound, center, 4.0, pitch);
         }
-        self.lan_wind_burst(center, radius, src.sound, block_count, &pushed, lp);
+        self.lan_wind_burst(center, radius, block_count, &pushed, lp);
         Ok(())
     }
     /// The bursts guests' turns put off in this turn's level; other levels' bursts wait for their own.

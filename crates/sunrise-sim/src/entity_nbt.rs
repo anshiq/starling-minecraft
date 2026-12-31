@@ -612,6 +612,23 @@ fn conversion_time(m: &Mob) -> i32 {
         -1
     }
 }
+/// The freezing tracker's affliction time (`ConversionTracker.addAdditionalSaveData`): the time
+/// only while afflicted (`isInPowderSnow`, which a mob loaded and not yet ticked is not), else -1.
+fn freezing_time(m: &Mob) -> i32 {
+    if m.in_powder_snow {
+        m.extra.frostbite_time
+    } else {
+        -1
+    }
+}
+/// The freezing tracker's conversion time, same shape as [`conversion_time`].
+fn freezing_conversion_time(m: &Mob) -> i32 {
+    if m.extra.frostbite_conversion > 0 {
+        m.extra.frostbite_conversion - 1
+    } else {
+        -1
+    }
+}
 /// `BlockState.CODEC`: the block's name when the state is that block's
 /// default, `{id, properties}` for any other state.
 pub fn state_to_nbt(registry: &BlockRegistry, state: BlockStateId) -> Tag {
@@ -3019,7 +3036,7 @@ mod tests {
             (Some(Tag::Double((-1.5_f64).to_bits())), -2),
             (Some(Tag::Float(1.5_f32.to_bits())), 1),
             (Some(Tag::Double(1.5_f64.to_bits())), 1),
-            (Some(Tag::Double((-40000.5_f64).to_bits())), 25535),
+            (Some(Tag::Double((-40000.5_f64).to_bits())), -32768),
             (Some(Tag::Int(32767)), 32767),
             (Some(Tag::Int(32768)), -32768),
             (Some(Tag::Int(-32768)), -32768),
@@ -3334,14 +3351,14 @@ mod tests {
             (Some(Tag::Long(9007199254740993)), true),
             (Some(Tag::Float(0.5f32.to_bits())), false),
             (Some(Tag::Float((-0.5f32).to_bits())), true),
-            (Some(Tag::Float(256.5f32.to_bits())), false),
-            (Some(Tag::Float((-255.5f32).to_bits())), false),
+            (Some(Tag::Float(256.5f32.to_bits())), true),
+            (Some(Tag::Float((-255.5f32).to_bits())), true),
             (Some(Tag::Double(0.5f64.to_bits())), false),
             (Some(Tag::Double((-0.5f64).to_bits())), true),
-            (Some(Tag::Double(256.5f64.to_bits())), false),
-            (Some(Tag::Double((-255.5f64).to_bits())), false),
-            (Some(Tag::Float((-1e20f32).to_bits())), false),
-            (Some(Tag::Double((-1e20f64).to_bits())), false),
+            (Some(Tag::Double(256.5f64.to_bits())), true),
+            (Some(Tag::Double((-255.5f64).to_bits())), true),
+            (Some(Tag::Float((-1e20f32).to_bits())), true),
+            (Some(Tag::Double((-1e20f64).to_bits())), true),
             (Some(Tag::Double(1e20f64.to_bits())), true),
             (Some(string("1")), false),
             (Some(string("true")), false),

@@ -268,12 +268,9 @@ fn decorations(c: &Value, atlas: &HudAtlas) -> Vec<GuiDraw> {
             HeartKind::Normal
         };
         let tick = int("tick", 0);
-        let blink = hud.update_health(
-            float("health", 20.0),
-            tick,
-            millis,
-            int("damageCooldown", 0) > 0,
-        );
+        // The oracle calls extractPlayerHealth on the preset tick state, so
+        // extract here too (26.4 folds displayHealth into the max health).
+        let blink = hud.extract_health(float("health", 20.0), tick);
         let health = HealthInputs {
             tick,
             max_health: float("maxHealth", 20.0),

@@ -1115,7 +1115,7 @@ impl crate::game::ServerGame<'_> {
         }
         let tag = Tag::compound([
             ("data", Tag::compound(data)),
-            ("DataVersion", Tag::Int(sunrise_world::DATA_VERSION)),
+            ("DataVersion", Tag::Int(sunrise_world::WORLD_DATA_VERSION)),
         ]);
         if self.write_world_dat(&Self::fight_rel(), tag).is_ok()
             && let Some(f) = self.server.levels.0.fight_mut(lp, super::Dim::End)
@@ -3892,12 +3892,7 @@ impl crate::game::ServerGame<'_> {
                 .filter_map(|(mob_key, _)| {
                     let r = mob_read(&lp.common.lv.bodies.mobs, &lp.common.lv.store, mob_key)?;
                     (r.synced.alive()
-                        && mob_can_be_affected(
-                            tags,
-                            &r.mob.kind.id,
-                            r.mob.kind.flags.entity_tag_slot,
-                            "instant_damage",
-                        ))
+                        && mob_can_be_affected(tags, &r.mob.kind.id, "instant_damage"))
                     .then(|| (r.base.id.get(), r.mob.bounds(r.base), r.base.position()))
                 })
                 .collect();

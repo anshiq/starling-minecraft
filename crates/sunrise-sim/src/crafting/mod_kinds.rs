@@ -227,6 +227,44 @@ impl ModRecipe {
 pub(crate) mod tests;
 
 impl Recipes {
+    /// The first matching recipe and its assembled outcome: `Some((id, None))`
+    /// when the recipe matches but assembles to nothing (`Recipe.assemble`
+    /// returning `ItemStack.EMPTY`, as a validate-rejected template does),
+    /// where `find_with_dimensions` collapses that to no recipe at all.
+    pub fn find_outcome(
+        &self,
+        context: &LoopContext,
+        grid: &[Option<ItemStack>],
+        size: usize,
+    ) -> Option<(&str, Option<ItemStack>)> {
+        let vanilla = Input::of_rect(grid, size, size, size);
+        if vanilla.is_none() && !self.mod_crafting {
+            return None;
+        }
+        let input = self
+            .mod_crafting
+            .then(|| snapshot_dimensions(grid, size, size, size))
+            .flatten();
+        let ctx = Context {
+            recipes: self,
+            context,
+            map_scale: &|_| None,
+        };
+        for (id, recipe) in &self.crafting {
+            let result = match recipe {
+                Recipe::Mod(recipe) => input
+                    .as_ref()
+                    .and_then(|input| recipe.assemble_owned(context, input.clone())),
+                _ => vanilla
+                    .as_ref()
+                    .and_then(|input| Self::assemble_if_matches(&ctx, input, recipe)),
+            };
+            if let Some(output) = result {
+                return Some((id.as_str(), output));
+            }
+        }
+        None
+    }
     /// Lookup preserves the dimensions supplied to recipe_for, including rectangles.
     pub fn find_with_dimensions(
         &self,

@@ -344,10 +344,10 @@ impl Particle {
                 }),
             });
         }
-        // `minecraft:particle_type` registry order as of 26.3 (`IdMap.byIdOrThrow`).
+        // `minecraft:particle_type` registry order as of 26.4 (`IdMap.byIdOrThrow`).
         let data = match id {
-            1 | 2 | 36 | 121 | 125 => Some(ParticleData::State(r.varint()?)),
-            28 | 46 | 52 => Some(ParticleData::Color(r.i32()?)),
+            1 | 2 | 37 | 121 | 125 => Some(ParticleData::State(r.varint()?)),
+            28 | 47 | 53 => Some(ParticleData::Color(r.i32()?)),
             21 => {
                 let color = r.i32()?;
                 Some(ParticleData::ColorScale(color, r.f32()?))
@@ -357,19 +357,22 @@ impl Particle {
                 let to = r.i32()?;
                 Some(ParticleData::ColorScale2(from, to, r.f32()?))
             }
-            23 | 56 => {
+            23 | 57 => {
                 let color = r.i32()?;
                 Some(ParticleData::ColorPower(color, r.f32()?))
             }
-            15 | 48 => Some(ParticleData::Scalar(r.f32()?)),
+            15 | 49 => Some(ParticleData::Scalar(r.f32()?)),
+            // 26.4 `bubble_column_up` (84) and `current_down` (83) carry a
+            // float option (`popChance` / `radius`); they were simple in 26.3.
+            83 | 84 => Some(ParticleData::Scalar(r.f32()?)),
             115 => Some(ParticleData::Delay(r.varint()?)),
-            59 => {
+            60 => {
                 let at = [r.f64()?, r.f64()?, r.f64()?];
                 let color = r.i32()?;
                 Some(ParticleData::Trail(at, color, r.varint()?))
             }
-            57 => Some(ParticleData::Item(Template::read(r)?)),
-            58 => {
+            58 => Some(ParticleData::Item(Template::read(r)?)),
+            59 => {
                 let source = match r.varint()? {
                     0 => PositionSource::Block(crate::buf::Pos::read(r)?),
                     1 => {
@@ -1155,7 +1158,7 @@ mod tests {
         assert_eq!(EntityData::read(&mut Reader::new(&bytes)).unwrap(), entries);
     }
 
-    /// Every particle data shape (26.3 codecs) round-trips, and a PARTICLES
+    /// Every particle data shape (26.4 codecs) round-trips, and a PARTICLES
     /// list is a VarInt count then each particle, so the entry after it
     /// still decodes.
     #[test]
@@ -1170,7 +1173,7 @@ mod tests {
             (23, Some(ParticleData::ColorPower(-1, 2.0))),
             (28, Some(ParticleData::Color(0x7f00ff00))),
             (
-                57,
+                58,
                 Some(ParticleData::Item(Stack {
                     item: 42,
                     count: 3,
@@ -1188,14 +1191,14 @@ mod tests {
                 }),
             ),
             (
-                58,
+                59,
                 Some(ParticleData::Vibration {
                     source: PositionSource::Block([-12, 64, 300]),
                     ticks: 20,
                 }),
             ),
             (
-                58,
+                59,
                 Some(ParticleData::Vibration {
                     source: PositionSource::Entity {
                         id: 99,
@@ -1204,7 +1207,7 @@ mod tests {
                     ticks: 8,
                 }),
             ),
-            (59, Some(ParticleData::Trail([1.5, -2.0, 3.25], 9, 40))),
+            (60, Some(ParticleData::Trail([1.5, -2.0, 3.25], 9, 40))),
             (115, Some(ParticleData::Delay(6))),
             (0, None),
         ]

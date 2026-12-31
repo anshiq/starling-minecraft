@@ -1,14 +1,13 @@
 //! `LivingEntity.canFreeze`.
 use super::{Mob, MobWorld};
 
-/// `LivingEntity.canFreeze`: not a `#freeze_immune_entity_types` mob and no
-/// worn piece in `#freeze_immune_wearables`.
+/// `LivingEntity.canFreeze`: not an `#immune_to_freezing` mob and no worn
+/// piece in `#freeze_immune_wearables`.
 pub fn can_freeze(m: &Mob, w: &MobWorld) -> bool {
     // Skeleton.canFreeze: a skeleton never freezes, so powder snow builds no
     // frozen ticks on it and deals it no freeze damage. Only `Skeleton`
-    // overrides it: the bogged, parched and wither skeleton extend
-    // `AbstractSkeleton` and freeze; the stray is immune through the
-    // `#freeze_immune_entity_types` tag below.
+    // overrides it: the bogged, parched, wither skeleton and stray extend
+    // `AbstractSkeleton` and are in `#immune_to_freezing` through `#undead`.
     if m.species() == super::Species::Skeleton {
         return false;
     }
@@ -20,11 +19,18 @@ pub fn can_freeze(m: &Mob, w: &MobWorld) -> bool {
     if w.entity_tag_bit(&m.kind, crate::items::EntityTypeTags::FREEZE_IMMUNE) {
         return false;
     }
+    !wears_freeze_immune(m, w)
+}
+
+/// `LivingEntity.isWearingFreezeImmuneWearables`: a worn piece in
+/// `#freeze_immune_wearables` (`EquipmentSlotGroup.ARMOR`, a wolf's body slot
+/// included).
+pub(crate) fn wears_freeze_immune(m: &Mob, w: &MobWorld) -> bool {
     let immune = w
         .items
         .and_then(|i| i.item_tags.get("minecraft:freeze_immune_wearables"));
     // A wolf's armor (its body slot) is `#freeze_immune_wearables`.
-    ![
+    [
         m.extra.body_id(),
         m.extra.head_id(),
         m.extra.slot_id(sunrise_items::equipment::CHEST),

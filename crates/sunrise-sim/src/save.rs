@@ -77,7 +77,7 @@ use {
         nbt::{Compound, JavaString, Limits, NamedTag, Tag},
     },
     sunrise_world::{
-        DATA_VERSION,
+        DATA_VERSION, WORLD_DATA_VERSION,
         chunk::{BlockState, block_entity_pos},
         chunk_status::ChunkStatus,
         compression::Compression,

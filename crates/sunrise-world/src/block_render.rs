@@ -23,11 +23,13 @@ const FLAG_SUPPORTS_EXTERNAL: u8 = 1 << 2;
 const FLAG_IS_AIR: u8 = 1 << 3;
 const FLAG_IS_SOLID_RENDER: u8 = 1 << 4;
 const FLAG_LIQUID: u8 = 1 << 5;
+const FLAG_FACE_OCCLUDING_ICE_TAG: u8 = 1 << 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkipRendering {
     Never,
     SameBlock,
+    Ice,
     Bars,
     Leaves,
     Liquid,
@@ -41,6 +43,8 @@ pub struct RenderDefinition {
     pub skip: SkipRendering,
     pub can_occlude: bool,
     pub bars_tag: bool,
+    /// In `#face_occluding_ice`: an ice block's face against it is skipped (26.4).
+    pub face_occluding_ice_tag: bool,
     /// Data rules replacing `skip` (`BlockBehaviour.skipRendering`). `None` keeps `skip`.
     pub skip_rules: Option<Vec<mod_api::FaceRule>>,
     /// Data rules for NeoForge `IBlockExtension.hidesNeighborFace`.
@@ -56,6 +60,7 @@ impl RenderDefinition {
             skip,
             can_occlude,
             bars_tag,
+            face_occluding_ice_tag: false,
             skip_rules: None,
             hides_rules: Vec::new(),
             supports_external_face_hiding: true,
@@ -486,6 +491,9 @@ impl FaceVisibility {
             if definition.bars_tag {
                 flags |= FLAG_BARS_TAG;
             }
+            if definition.face_occluding_ice_tag {
+                flags |= FLAG_FACE_OCCLUDING_ICE_TAG;
+            }
             if definition.supports_external_face_hiding {
                 flags |= FLAG_SUPPORTS_EXTERNAL;
             }
@@ -632,6 +640,7 @@ impl FaceVisibility {
         match a.skip {
             SkipRendering::Never => false,
             SkipRendering::SameBlock => a.block == b.block,
+            SkipRendering::Ice => (b.flags & FLAG_FACE_OCCLUDING_ICE_TAG) != 0 || a.block == b.block,
             SkipRendering::Leaves => !cutout_leaves && b.skip == SkipRendering::Leaves,
             SkipRendering::Liquid => a.fluid.same_family(b.fluid),
             SkipRendering::MangroveRoots => a.block == b.block && vertical,

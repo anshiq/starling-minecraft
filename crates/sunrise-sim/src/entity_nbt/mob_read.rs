@@ -389,6 +389,16 @@ fn mob_from_nbt_at(
         if flag(tag, "Saddle") && m.saddle_item().is_none() {
             m.set_saddle(Some(crate::items::ItemStack::new("minecraft:saddle", 1)));
         }
+        // `ItemBasedSteering.load` (26.4): the total only stands while
+        // boosting, so a resting steerable's saved total reads back as none.
+        if let Some(steering) = tag.get("item_based_steering") {
+            m.extra.counter = number(steering.get("boost_time")).unwrap_or(0) as i32;
+            m.extra.counter2 = if flag(steering, "boosting") {
+                number(steering.get("boost_time_total")).unwrap_or(0) as i32
+            } else {
+                0
+            };
+        }
     }
     if crate::mobs::equine::is_equine(m.species()) {
         m.extra.tame = flag(tag, "Tame");
@@ -752,8 +762,8 @@ fn mob_from_nbt_at(
     {
         species.set_sheared(
             !tag.get("Pumpkin")
-                .and_then(int_value)
-                .is_none_or(|value| value as i8 != 0),
+                .and_then(crate::nbt_path::byte_value)
+                .is_none_or(|value| value != 0),
         );
     }
     // Pufferfish.readAdditionalSaveData: `getIntOr("PuffState", 0)`, at most 2.
@@ -820,9 +830,9 @@ fn mob_from_nbt_at(
     // affliction time (0 when absent) and starts a conversion from a saved time
     // other than -1, -1 stopping one (`setConverting(false)`).
     let tracker = match m.species() {
-        crate::mobs::Species::Zombie | crate::mobs::Species::Husk => {
-            Some(("InWaterTime", "DrownedConversionTime"))
-        }
+        crate::mobs::Species::Zombie
+        | crate::mobs::Species::Husk
+        | crate::mobs::Species::Frostbite => Some(("InWaterTime", "DrownedConversionTime")),
         crate::mobs::Species::Skeleton => Some(("FreezingTime", "StrayConversionTime")),
         _ => None,
     };
@@ -832,6 +842,16 @@ fn mob_from_nbt_at(
         // Any other time starts a conversion (`startConversion`), a negative
         // one spent on the next tick.
         m.extra.counter2 = if time == -1 { 0 } else { time.max(0) + 1 };
+    }
+    // The same tracker's freezing side for the zombies that convert in powder
+    // snow (not the Frostbite, which has convertsWhenFreezing false).
+    if matches!(
+        m.species(),
+        crate::mobs::Species::Zombie | crate::mobs::Species::Husk | crate::mobs::Species::Drowned
+    ) {
+        m.extra.frostbite_time = number(tag.get("FreezingTime")).unwrap_or(0) as i32;
+        let time = number(tag.get("FrostbiteConversionTime")).unwrap_or(-1) as i32;
+        m.extra.frostbite_conversion = if time == -1 { 0 } else { time.max(0) + 1 };
     }
     // SpellcasterIllager.readAdditionalSaveData: this is the same timer used
     // by casting goals and the existing customServerAiStep countdown.

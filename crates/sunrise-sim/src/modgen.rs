@@ -191,28 +191,59 @@ impl ChunkGenerator for ModTerrain {
             let biome = self.biome_ids[&source.biome];
             for s in &mut chunk.sections {
                 Arc::make_mut(s).biomes = sunrise_core::paletted::PalettedContainer::new(
-                    crate::chunk::BIOME_STRATEGY,
+                    crate::chunk::BLOCK_BIOME_STRATEGY,
                     u32::from(biome),
                 );
             }
         } else {
-            // ChunkGenerator.doCreateBiomes: one resolver fills all quart cells of the chunk.
+            // ChunkGenerator.doCreateBiomes: one resolver samples every quart cell the chunk's
+            // biomes read, and 26.4's `CachedChunkBiomeResolver` bakes them to block resolution.
             let mut resolver = self.source.resolver(&CLIMATE, &ZERO);
             let mut context = SamplerContext::default();
-            let bottom = self.shape.min_y >> 2;
-            let (west, north) = (cx.wrapping_mul(4), cz.wrapping_mul(4));
-            for qy in 0..chunk.sections.len() as i32 * 4 {
-                for qz in 0..4 {
-                    for qx in 0..4 {
-                        // The bound source has holders to sample and the non-noise router is constant.
-                        // A registered source's failure (its code panicked, or its mod is off)
-                        // fails the column: nothing of it is published.
-                        let name = resolver
-                            .sample(&mut context, [west + qx, bottom + qy, north + qz])
-                            .map_err(|error| error.to_string())?;
-                        chunk.set_biome_cell(qx, qy, qz, self.biome_ids[name]);
+            // The bound source has holders to sample and the non-noise router is constant.
+            // A registered source's failure (its code panicked, or its mod is off)
+            // fails the column: nothing of it is published.
+            let mut failure = None;
+            let baked = sunrise_world::worldgen::biome_chunk::bake_block_biomes(
+                ChunkPos::new(cx, cz),
+                self.shape.min_y,
+                self.shape.height,
+                sunrise_core::biome::obfuscate_seed(self.seed),
+                |quart| {
+                    if failure.is_some() {
+                        return 0;
                     }
+                    match resolver.sample(&mut context, quart) {
+                        Ok(name) => self.biome_ids[name],
+                        Err(error) => {
+                            failure = Some(error.to_string());
+                            0
+                        }
+                    }
+                },
+            )
+            .map_err(|error| error.to_string())?;
+            if let Some(error) = failure {
+                return Err(error);
+            }
+            for (si, section) in chunk.sections.iter_mut().enumerate() {
+                if let Some(id) = baked.uniform_section(si) {
+                    Arc::make_mut(section).biomes = sunrise_core::paletted::PalettedContainer::new(
+                        crate::chunk::BLOCK_BIOME_STRATEGY,
+                        u32::from(*id),
+                    );
+                    continue;
                 }
+                let baked_section = baked.section(si).expect("valid mod dimension section");
+                let mut values = [0u32; 4096];
+                for (value, id) in values.iter_mut().zip(baked_section) {
+                    *value = u32::from(*id);
+                }
+                Arc::make_mut(section).biomes =
+                    sunrise_core::paletted::PalettedContainer::from_values(
+                        crate::chunk::BLOCK_BIOME_STRATEGY,
+                        &values,
+                    );
             }
         }
         let pos = ChunkPos::new(cx, cz);
@@ -584,25 +615,28 @@ mod tests {
         assert_eq!(chunk.block(0, 319, 0), BEDROCK);
     }
 
-    /// The oasis cell of chunk 3 -2 at seed 2 is blocks 52..56, 28..32 and
-    /// -28..-24: chunk columns 4..8, and plains around it.
+    /// The registered source selects the oasis at quart [13, 7, -7]. Compare
+    /// the baked boundary with the independent point lookup used by older clients.
     #[test]
-    fn a_registered_sources_biome_is_what_the_chunk_gets_at_its_quart_cell() {
+    fn a_registered_sources_biome_is_baked_at_block_resolution() {
+        use sunrise_core::{
+            biome::{BiomeZoom, obfuscate_seed},
+            position::BlockPos,
+        };
+
         let terrain = terrain(&oasis_stem(), LevelShape::OVERWORLD, 2).unwrap();
         let chunk = chunk(&terrain, 3, -2);
-        for [x, y, z] in [[4, 28, 4], [7, 31, 7], [5, 30, 6]] {
-            assert_eq!(chunk.biome(x, y, z), 3, "{x} {y} {z}");
+        let zoom = BiomeZoom::new(obfuscate_seed(2));
+        for y in 24..36 {
+            for z in 0..16 {
+                for x in 0..16 {
+                    let quart = zoom.quart_at_block(BlockPos::new(48 + x, y, -32 + z));
+                    let expected = if quart == [13, 7, -7] { 3 } else { 0 };
+                    assert_eq!(chunk.biome(x, y, z), expected, "{x} {y} {z}");
+                }
+            }
         }
-        for [x, y, z] in [
-            [3, 28, 4],
-            [8, 28, 4],
-            [4, 27, 4],
-            [4, 32, 4],
-            [4, 28, 8],
-            [0, -64, 0],
-        ] {
-            assert_eq!(chunk.biome(x, y, z), 0, "{x} {y} {z}");
-        }
+        assert_eq!(chunk.biome(0, -64, 0), 0);
     }
 
     /// A source naming a biome the world lacks, and a source nobody registered

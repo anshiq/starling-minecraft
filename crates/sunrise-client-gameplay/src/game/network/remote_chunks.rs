@@ -457,6 +457,35 @@ mod tests {
         }))
     }
 
+    /// A 26.4 server sends a biome per block, which the column keeps as it came.
+    #[test]
+    fn biomes_come_per_block() {
+        let overworld = DimensionType::vanilla("minecraft:overworld");
+        // Wire biome 2 (our 9) on the block x = 5, z = 6 of every layer, 1 (our 7) elsewhere.
+        let blocks: Vec<i32> = (0..4096)
+            .map(|i| if i & 15 == 5 && i >> 4 & 15 == 6 { 2 } else { 1 })
+            .collect();
+        let section = Wire {
+            non_empty: 0,
+            fluids: 0,
+            states: Paletted::from_values(&[0; 4096], Wiring::Blocks, 16),
+            biomes: Paletted::from_values(&blocks, Wiring::BlockBiomes, 2),
+        };
+        let C::LevelChunkWithLight(mut p) = *packet(0, 0) else {
+            unreachable!()
+        };
+        p.chunk.buffer = ChunkData::from_sections(&vec![section; 24]);
+        let column = ChunkFormat::new(&overworld, vec![0, 7, 9], 2)
+            .column(&p)
+            .unwrap();
+        assert!(column.block_biomes());
+        for y in [-64, 3, 300] {
+            assert_eq!(column.biome(5, y, 6), 9);
+            assert_eq!(column.biome(4, y, 6), 7);
+            assert_eq!(column.biome(5, y, 7), 7);
+        }
+    }
+
     /// Columns come back one per packet, in the order the packets went in,
     /// as the frame would have decoded them itself.
     #[test]
@@ -560,14 +589,14 @@ mod tests {
         // Wire biome 1 everywhere, with 2 in the lowest and the highest cells.
         let containers: Vec<Paletted> = (0..nether.sections())
             .map(|i| {
-                let mut cells = [1; 64];
+                let mut cells = [1; 4096];
                 if i == 0 {
                     cells[0] = 2;
                 }
                 if i == nether.sections() - 1 {
-                    cells[63] = 2;
+                    cells[4095] = 2;
                 }
-                Paletted::from_values(&cells, Wiring::Biomes, 2)
+                Paletted::from_values(&cells, Wiring::BlockBiomes, 2)
             })
             .collect();
         let data = play::ChunkBiomeData::from_biomes([2, -3], &containers);

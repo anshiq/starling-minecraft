@@ -215,7 +215,7 @@ fn mooshroom_variant_boundary_refusals_refuse_whole_load() {
     };
     assert_eq!(
         components::validate(&unknown, &items),
-        Err(format!("component {ID}: Unknown element name:unknown"))
+        Err(format!("component {ID}: Unknown element name: unknown"))
     );
     for payload in [
         serde_json::json!(null),

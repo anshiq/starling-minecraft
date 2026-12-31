@@ -1473,8 +1473,8 @@ pub fn from_nbt(m: &mut Mob, tag: &sunrise_core::nbt::Tag) {
         Some(Tag::IntArray(p)) if p.len() == 3 => Some([p[0], p[1], p[2]]),
         _ => None,
     };
-    set_has_nectar(m, int("HasNectar").unwrap_or(0) != 0);
-    set_has_stung(m, int("HasStung").unwrap_or(0) != 0);
+    set_has_nectar(m, crate::entity_nbt::flag(tag, "HasNectar"));
+    set_has_stung(m, crate::entity_nbt::flag(tag, "HasStung"));
     let anger_end = match tag.get("anger_end_time") {
         Some(Tag::Long(v)) => *v,
         _ => -1,

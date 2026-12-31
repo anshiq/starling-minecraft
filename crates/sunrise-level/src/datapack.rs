@@ -1447,6 +1447,13 @@ impl DataStore {
         self.expand(id, &mut out, &mut seen_fns, &mut seen_tags, &invalid);
         out
     }
+    /// Whether `TagLoader.tryBuildTag` refused this function tag: a required
+    /// member (or a required child tag, transitively) is missing or invalid.
+    /// `FunctionArgument`'s runtime lookup reports such a tag, and an unknown
+    /// one, as `arguments.function.tag.unknown`.
+    pub fn function_tag_invalid(&self, id: &str) -> bool {
+        self.invalid_function_tags(id).contains(id)
+    }
     /// `TagLoader.tryBuildTag`: missing required members invalidate their tag and
     /// required parents. Optional invalid children contribute nothing.
     /// Resolve against the current accepted function map, without caching a
@@ -1918,15 +1925,15 @@ mod tests {
         }
         fs::write(
             low.join("pack.mcmeta"),
-            br#"{"pack":{"description":"low","min_format":[121,0],"max_format":[121,0]}}"#,
+            br#"{"pack":{"description":"low","min_format":[129,0],"max_format":[129,0]}}"#,
         )
         .unwrap();
         fs::write(
             high.join("pack.mcmeta"),
             br#"{
-                "pack": {"description": "high", "min_format": [121, 0], "max_format": [121, 0]},
+                "pack": {"description": "high", "min_format": [129, 0], "max_format": [129, 0]},
                 "overlays": {"entries": [
-                    {"directory": "fmt", "min_format": [121, 0], "max_format": [121, 0]}
+                    {"directory": "fmt", "min_format": [129, 0], "max_format": [129, 0]}
                 ]},
                 "filter": {"block": [{"namespace": "^test$", "path": "^function/gone[.]mcfunction$"}]}
             }"#,
@@ -2350,7 +2357,7 @@ mod tests {
             (
                 "full",
                 Some(
-                    r#"{"pack":{"description":"full","pack_format":121,"min_format":[121,0],"max_format":[121,0]}}"#,
+                    r#"{"pack":{"description":"full","pack_format":129,"min_format":[129,0],"max_format":[129,0]}}"#,
                 ),
             ),
             (
@@ -3314,7 +3321,7 @@ mod tests {
             (
                 "pack.mcmeta",
                 br#"{"pack":{"description":"o"},"overlays":{"entries":[
-                    {"directory":"now","min_format":121,"max_format":121},
+                    {"directory":"now","min_format":129,"max_format":129},
                     {"directory":"later","min_format":999,"max_format":999}]}}"#
                     .as_slice(),
             ),

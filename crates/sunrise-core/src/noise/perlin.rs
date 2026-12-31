@@ -167,7 +167,8 @@ impl PerlinNoise {
         self.add_volume::<true>(buffer, volume, xz_scale, y_scale, amplitude, None, None)
     }
 
-    /// Like [`Self::add_to_volume`], skipping Ys cleared in `needed` (up to 384 Ys, `ceil(size_y / 64)` words per column).
+    /// Like [`Self::add_to_volume`], skipping Ys cleared in `needed` (up to 384 Ys, `ceil(size_y / 64)` words per
+    /// column, columns in the volume's X-major order).
     pub fn add_to_needed(
         &self,
         buffer: &mut [f32],
@@ -321,7 +322,6 @@ impl PerlinNoise {
         mask_words: usize,
     ) {
         let [size_x, size_y, size_z] = volume.sizes();
-        let mut index = 0;
         for z in 0..size_z {
             let shifted_z =
                 wrap(f64::from(volume.coordinate(2, z)) * xz_scale) + self.table.offsets[2];
@@ -329,10 +329,11 @@ impl PerlinNoise {
             let dz = (shifted_z - f64::from(cell_z)) as f32;
             let fade_z = smoothstep(dz);
             for x in 0..size_x {
-                let col = x + z * size_x;
+                // Columns follow 26.4's X-major layout (`z + x * size_z`).
+                let col = z + x * size_z;
+                let index = col * size_y;
                 let col_mask = needed.map(|n| &n[col * mask_words..(col + 1) * mask_words]);
                 if col_mask.is_some_and(|m| m.iter().all(|&w| w == 0)) {
-                    index += size_y;
                     continue;
                 }
                 let shifted_x =
@@ -412,7 +413,6 @@ impl PerlinNoise {
                     column[y] += amplitude * lerp3([fade_x, fades[y], fade_z], values);
                     y += 1;
                 }
-                index += size_y;
             }
         }
     }
@@ -435,7 +435,6 @@ impl PerlinNoise {
     ) {
         use std::arch::x86_64::{_mm256_set1_ps, _mm256_setr_ps};
         let [size_x, size_y, size_z] = volume.sizes();
-        let mut index = 0;
         for z in 0..size_z {
             let shifted_z =
                 wrap(f64::from(volume.coordinate(2, z)) * xz_scale) + self.table.offsets[2];
@@ -443,10 +442,11 @@ impl PerlinNoise {
             let dz = (shifted_z - f64::from(cell_z)) as f32;
             let fade_z = smoothstep(dz);
             for x in 0..size_x {
-                let col = x + z * size_x;
+                // Columns follow 26.4's X-major layout (`z + x * size_z`).
+                let col = z + x * size_z;
+                let index = col * size_y;
                 let col_mask = needed.map(|n| &n[col * mask_words..(col + 1) * mask_words]);
                 if col_mask.is_some_and(|m| m.iter().all(|&w| w == 0)) {
-                    index += size_y;
                     continue;
                 }
                 let shifted_x =
@@ -586,7 +586,6 @@ impl PerlinNoise {
                     column[y] += amplitude * lerp3([fade_x, fades[y], fade_z], values);
                     y += 1;
                 }
-                index += size_y;
             }
         }
     }
@@ -1067,10 +1066,10 @@ mod tests {
                     .add_to_volume(&mut buf, volume, scale, scale, 1.0)
                     .unwrap();
                 let mut index = 0;
-                for z in 0..2 {
-                    let cz = f64::from(volume.coordinate(2, z)) * scale;
-                    for x in 0..2 {
-                        let cx = f64::from(volume.coordinate(0, x)) * scale;
+                for x in 0..2 {
+                    let cx = f64::from(volume.coordinate(0, x)) * scale;
+                    for z in 0..2 {
+                        let cz = f64::from(volume.coordinate(2, z)) * scale;
                         for y in 0..height as usize {
                             let cy = f64::from(volume.coordinate(1, y)) * scale;
                             let expected = 0.0_f32 + noise.get3(cx, cy, cz);

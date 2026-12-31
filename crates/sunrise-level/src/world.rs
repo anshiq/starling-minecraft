@@ -793,10 +793,12 @@ impl World {
         let y = y.clamp(self.shape.min_y, self.shape.max_y() - 1);
         Some(chunk?.biome(x, y, z))
     }
-    /// `LevelReader.getBiome` (`BiomeManager.getBiome`): the biome table index of the noise cell
-    /// `zoom` picks for the block, one of the eight quarts around it and perhaps in a
-    /// neighbouring chunk, read as [`noise_biome`](Self::noise_biome) reads it. `None` where that
-    /// cell's chunk isn't loaded.
+    /// `LevelReader.getBiome`: the biome table index at the block. A column holding a biome per
+    /// block (26.4's `ChunkAccess.getBiome`) is read at the block itself, the zoom having been
+    /// applied when its sections were baked. A quart column applies `BiomeManager.getBiome`'s
+    /// zoom: the noise cell `zoom` picks among the eight quarts around the block, perhaps in a
+    /// neighbouring chunk, read as [`noise_biome`](Self::noise_biome) reads it. `None` where the
+    /// needed chunk isn't loaded.
     pub fn biome_at(
         &self,
         zoom: sunrise_core::biome::BiomeZoom,
@@ -804,6 +806,10 @@ impl World {
         y: i32,
         z: i32,
     ) -> Option<u16> {
+        let chunk = self.chunk_at(x >> 4, z >> 4)?;
+        if chunk.block_biomes() {
+            return Some(chunk.biome(x, y, z));
+        }
         let [qx, qy, qz] = zoom.quart_at_block(sunrise_core::position::BlockPos::new(x, y, z));
         self.noise_biome(qx << 2, qy << 2, qz << 2)
     }

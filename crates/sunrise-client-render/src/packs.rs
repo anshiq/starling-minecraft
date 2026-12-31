@@ -1738,7 +1738,7 @@ mod tests {
         fs::write(configs.join("quiet.json"), r#"{"default_value": "OFF"}"#).unwrap();
         fs::write(
             dir.join("pack.mcmeta"),
-            r#"{"pack":{"description":"p","pack_format":97}}"#,
+            r#"{"pack":{"description":"p","pack_format":104}}"#,
         )
         .unwrap();
         fs::write(
@@ -2107,7 +2107,7 @@ mod tests {
             fs::create_dir_all(dir.join(relative)).unwrap();
             fs::write(
                 dir.join("pack.mcmeta"),
-                br#"{"pack":{"description":"fixture","pack_format":97}}"#,
+                br#"{"pack":{"description":"fixture","pack_format":104}}"#,
             )
             .unwrap();
             for name in files {
@@ -2177,7 +2177,7 @@ mod tests {
         fs::create_dir_all(pack_dir.join("assets/minecraft/textures/block")).unwrap();
         fs::write(
             pack_dir.join("pack.mcmeta"),
-            br#"{"pack":{"description":"mine","pack_format":97}}"#,
+            br#"{"pack":{"description":"mine","pack_format":104}}"#,
         )
         .unwrap();
         fs::write(
@@ -2245,7 +2245,7 @@ mod tests {
             fs::write(&path, format!("vanilla {name}")).unwrap();
             expected.insert(name.clone(), format!("vanilla {name}").into_bytes());
         }
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}"#;
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         // Packs a and b are zips, c a folder; each provides a different part of the names.
         fs::create_dir_all(base.join("packs/c")).unwrap();
         fs::write(base.join("packs/c/pack.mcmeta"), meta).unwrap();
@@ -2309,7 +2309,7 @@ mod tests {
             let deflated = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Deflated);
             zip.start_file("pack.mcmeta", deflated).unwrap();
-            zip.write_all(br#"{"pack":{"description":"d","pack_format":97}}"#)
+            zip.write_all(br#"{"pack":{"description":"d","pack_format":104}}"#)
                 .unwrap();
             let zeros = vec![0u8; 1 << 20];
             for (file, mib) in files {
@@ -2371,7 +2371,7 @@ mod tests {
         for (name, data) in [
             (
                 "pack.mcmeta",
-                &br#"{"pack":{"description":"d","pack_format":97}}"#[..],
+                &br#"{"pack":{"description":"d","pack_format":104}}"#[..],
             ),
             ("assets/minecraft/textures/block/stone.png", b"pack"),
             ("assets/../../escaped.txt", b"out"),
@@ -2409,7 +2409,7 @@ mod tests {
         use std::io::Write as _;
         let base = std::env::temp_dir().join(format!("sunrise-pack-icons-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}"#;
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         let built_in = base.join("vanilla/assets/minecraft/resourcepacks");
         fs::create_dir_all(&built_in).unwrap();
         let mut zip =
@@ -2458,7 +2458,7 @@ mod tests {
         .unwrap();
         fs::write(
             dir.join("pack.mcmeta"),
-            r#"{"pack":{"description":"p","pack_format":97},"overlays":{"entries":[
+            r#"{"pack":{"description":"p","pack_format":104},"overlays":{"entries":[
                 {"directory":"opt_fog","formats":[0,0],"polytone_condition":"config('mypack:fog') == 'ON'"},
                 {"directory":"opt_birds","formats":[0,0],"polytone_condition":"config('mypack:birds') > 0"},
                 {"directory":"opt_plain","formats":[0,0]}]}}"#,
@@ -2498,19 +2498,19 @@ mod tests {
     fn overlays_and_filters() {
         let v = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
         let meta = v(r#"{"overlays":{"entries":[
-            {"formats":[90,96],"directory":"old"},
-            {"formats":{"min_inclusive":97,"max_inclusive":97},"directory":"new"},
-            {"min_format":97,"max_format":[97,5],"directory":"also"},
+            {"formats":[90,103],"directory":"old"},
+            {"formats":{"min_inclusive":104,"max_inclusive":104},"directory":"new"},
+            {"min_format":104,"max_format":[104,5],"directory":"also"},
             {"formats":50,"directory":"no"}]}}"#);
         assert_eq!(overlays_of(&meta, &Default::default()), ["new", "also"]);
         // Only one plain folder of the pack, as vanilla's DIR_VALIDATOR has it.
         let meta = v(r#"{"overlays":{"entries":[
-            {"formats":97,"directory":".."},
-            {"formats":97,"directory":"../outside"},
-            {"formats":97,"directory":"/etc"},
-            {"formats":97,"directory":"a/b"},
-            {"formats":97,"directory":"C:"},
-            {"formats":97,"directory":"ok_1.21-x"}]}}"#);
+            {"formats":104,"directory":".."},
+            {"formats":104,"directory":"../outside"},
+            {"formats":104,"directory":"/etc"},
+            {"formats":104,"directory":"a/b"},
+            {"formats":104,"directory":"C:"},
+            {"formats":104,"directory":"ok_1.21-x"}]}}"#);
         assert_eq!(overlays_of(&meta, &Default::default()), ["ok_1.21-x"]);
         let base = std::env::temp_dir().join(format!("sunrise-packs-ov-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
@@ -2531,8 +2531,8 @@ mod tests {
         fs::create_dir_all(dir.join("old/assets/minecraft/textures/block")).unwrap();
         fs::write(
             dir.join("pack.mcmeta"),
-            br#"{"pack":{"description":"p","pack_format":97},
-            "overlays":{"entries":[{"formats":97,"directory":"new"},{"formats":1,"directory":"old"}]},
+            br#"{"pack":{"description":"p","pack_format":104},
+            "overlays":{"entries":[{"formats":104,"directory":"new"},{"formats":1,"directory":"old"}]},
             "filter":{"block":[{"path":"textures/block/dirt\\.png"}]}}"#,
         )
         .unwrap();

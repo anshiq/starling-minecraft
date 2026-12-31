@@ -481,13 +481,18 @@ impl crate::game::ServerGame<'_> {
                     continue;
                 }
                 let slot = &candidate.slot;
-                // SlotSelector.NON_EMPTY_SLOTS
+                // 26.4 `modifyItems`: a TrackingSlotSelector over the slot
+                // source's collection visits empty slots too, and
+                // CountingModifier counts every successful set.
                 let current = scope
                     .run_parked(|g, lp| {
-                        if !g.select_slot(lp, candidate, &mut selected, true) {
+                        if !g.select_slot(lp, candidate, &mut selected, false) {
                             return None;
                         }
-                        g.slot_get(lp, slot)
+                        Some(
+                            g.slot_get(lp, slot)
+                                .unwrap_or_else(|| ItemStack::new("minecraft:air", 0)),
+                        )
                     })
                     .map_err(loan_failed)?;
                 let Some(current) = current else {

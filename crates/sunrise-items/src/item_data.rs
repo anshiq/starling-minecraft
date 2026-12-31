@@ -500,9 +500,8 @@ impl ConsumableComponent {
                 }
                 _ => sunrise_core::use_animation::UseAnimation::Eat,
             },
-            sound: sound
-                .and_then(|sound| string(sound.get("sound_id").unwrap_or(sound)))
-                .unwrap_or_else(|| "minecraft:entity.generic.eat".to_owned()),
+            // 26.4 `optionalFieldOf("sound")` has no default: absent is silent.
+            sound: sound.and_then(|sound| string(sound.get("sound_id").unwrap_or(sound))),
             particles: raw
                 .get("has_consume_particles")
                 .and_then(component_bool)
@@ -1274,6 +1273,10 @@ impl ItemStack {
     }
     pub fn data(&self) -> Option<&StackData> {
         self.extra.as_deref()
+    }
+    /// `ItemStack.is`: the stack holds `item`, whatever its count and components.
+    pub fn is(&self, item: &str) -> bool {
+        &*self.item == item
     }
     /// The data `ItemStack.get(id)` reads component `id` from: the stack's own when its changes
     /// set it, none when they remove it (a `!id` entry), else the item's prototype when that has

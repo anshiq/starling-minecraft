@@ -171,7 +171,7 @@ impl FoodWorld for TickWorld<'_> {
     fn natural_regeneration(&mut self, _: (), _: &mut FoodData) -> Result<bool> {
         Ok(self.rules.natural_regeneration)
     }
-    fn is_hurt(&mut self, _: &mut FoodData) -> Result<bool> {
+    fn can_heal_naturally(&mut self, _: &mut FoodData) -> Result<bool> {
         let mut observer = Updates(self.events);
         Ok(PlayerAttributeHealth::new(
             self.attributes,
@@ -180,9 +180,9 @@ impl FoodWorld for TickWorld<'_> {
             *self.dead,
             &mut observer,
         )?
-        .is_hurt()?)
+        .can_heal_naturally()?)
     }
-    fn heal(&mut self, _: &mut FoodData, mut amount: f32) -> Result<()> {
+    fn heal_naturally(&mut self, _: &mut FoodData, mut amount: f32) -> Result<()> {
         let mut cancel = false;
         let level = &self.level;
         let reads = || level.reads();
@@ -199,7 +199,7 @@ impl FoodWorld for TickWorld<'_> {
             *self.dead,
             &mut observer,
         )?
-        .heal(amount)?)
+        .heal_naturally(amount)?)
     }
     fn health(&mut self, _: &mut FoodData) -> Result<f32> {
         Ok(self

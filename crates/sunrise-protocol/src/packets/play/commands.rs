@@ -1,4 +1,5 @@
-//! The command tree (`ClientboundCommandsPacket`) and server-supplied suggestions.
+//! The command tree (`ClientboundCommandsPacket`): its nodes, the 26.4 argument types and their
+//! parser properties, and server-supplied suggestions.
 use crate::{
     Result,
     buf::{Codec, List, Opt, Reader, Str, TrustedComponent, VarInt},
@@ -30,80 +31,142 @@ pub struct CommandNode {
     pub children: Vec<i32>,
     pub redirect: Option<i32>,
     pub name: String,
-    /// Argument parser registry id and its raw property bytes.
+    /// Argument parser registry id and its property bytes.
     pub parser: Option<(i32, Vec<u8>)>,
-    /// Custom suggestion provider (`minecraft:ask_server`).
-    pub suggestions: Option<String>,
+    /// The node's suggestion provider (`ArgumentNodeStubWithSuggestion`).
+    pub suggestions: Option<NodeSuggestions>,
 }
-/// The `minecraft:command_argument_type` registry of 26.3 in id order
-/// (ArgumentTypeInfos.bootstrap).
+
+/// A `SerializableCustomSuggestion`: a type of the `minecraft:command_suggestion_type` registry
+/// and its fields. Before 26.4 the node carried only the provider's name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NodeSuggestions {
+    /// A provider without fields by name (`minecraft:ask_server`, `minecraft:available_sounds`, ...).
+    Provider(String),
+    /// `minecraft:literal` (`SuggestLiteralString`): fixed strings, e.g. `/tick rate`'s.
+    Literal(Vec<String>),
+}
+impl NodeSuggestions {
+    pub const ASK_SERVER: &str = "minecraft:ask_server";
+    pub fn ask_server() -> Self {
+        Self::Provider(Self::ASK_SERVER.to_owned())
+    }
+    /// The provider's name in the `minecraft:command_suggestion_type` registry.
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Provider(name) => name,
+            Self::Literal(_) => "minecraft:literal",
+        }
+    }
+    /// `SerializableSuggestionTypes.STREAM_CODEC`.
+    fn read(r: &mut Reader) -> Result<Self> {
+        let id = r.varint()?;
+        match usize::try_from(id)
+            .ok()
+            .and_then(|i| SUGGESTION_TYPES.get(i))
+        {
+            Some(&"minecraft:literal") => {
+                let n = r.count(r.remaining())?;
+                let values = (0..n).map(|_| r.string(32767)).collect::<Result<_>>()?;
+                Ok(Self::Literal(values))
+            }
+            Some(name) => Ok(Self::Provider((*name).to_owned())),
+            None => Err(crate::Error::new("Unknown command suggestion type")),
+        }
+    }
+    /// `SerializableSuggestionTypes.STREAM_CODEC`. A provider the registry lacks asks the server.
+    fn write(&self, w: &mut Writer) {
+        let id = SUGGESTION_TYPES
+            .iter()
+            .position(|t| *t == self.name())
+            .unwrap_or(0);
+        w.varint(id as i32);
+        if let Self::Literal(values) = self {
+            w.varint(values.len() as i32);
+            values.iter().for_each(|v| w.string(v));
+        }
+    }
+}
+
+/// The `minecraft:command_suggestion_type` registry of 26.4 in id order
+/// (`SerializableSuggestionTypes.bootstrap`).
+pub const SUGGESTION_TYPES: &[&str] = &[
+    "minecraft:ask_server",
+    "minecraft:available_sounds",
+    "minecraft:summonable_entities",
+    "minecraft:post_effects",
+    "minecraft:literal",
+];
+/// The `minecraft:command_argument_type` registry of 26.4 in id order
+/// (`SerializableArgumentTypes.bootstrap`).
 pub const ARGUMENT_TYPES: &[&str] = &[
-    "brigadier:bool",
-    "brigadier:float",
-    "brigadier:double",
-    "brigadier:integer",
-    "brigadier:long",
-    "brigadier:string",
-    "minecraft:entity",
-    "minecraft:game_profile",
+    "minecraft:angle",
     "minecraft:block_pos",
-    "minecraft:column_pos",
-    "minecraft:vec3",
-    "minecraft:vec2",
-    "minecraft:block_state",
     "minecraft:block_predicate",
-    "minecraft:item_stack",
-    "minecraft:item_predicate",
-    "minecraft:team_color",
-    "minecraft:hex_color",
+    "minecraft:block_state",
+    "minecraft:bool",
+    "minecraft:column_pos",
     "minecraft:component",
-    "minecraft:style",
+    "minecraft:context_float_provider",
+    "minecraft:context_int_provider",
+    "minecraft:dialog",
+    "minecraft:dimension",
+    "minecraft:double",
+    "minecraft:entity",
+    "minecraft:entity_anchor",
+    "minecraft:feature",
+    "minecraft:float",
+    "minecraft:float_range",
+    "minecraft:function",
+    "minecraft:game_profile",
+    "minecraft:gamemode",
+    "minecraft:greedy_string",
+    "minecraft:heightmap",
+    "minecraft:hex_color",
+    "minecraft:int_range",
+    "minecraft:integer",
+    "minecraft:item_predicate",
+    "minecraft:item_slot",
+    "minecraft:item_slots",
+    "minecraft:item_stack",
+    "minecraft:long",
+    "minecraft:loot_modifier",
+    "minecraft:loot_predicate",
+    "minecraft:loot_table",
     "minecraft:message",
     "minecraft:nbt_compound_tag",
-    "minecraft:nbt_tag",
     "minecraft:nbt_path",
+    "minecraft:nbt_tag",
     "minecraft:objective",
     "minecraft:objective_criteria",
     "minecraft:operation",
     "minecraft:particle",
-    "minecraft:angle",
+    "minecraft:pattern",
+    "minecraft:quoted_string",
+    "minecraft:resource",
+    "minecraft:resource_location",
+    "minecraft:resource_or_tag",
+    "minecraft:resource_selector",
     "minecraft:rotation",
-    "minecraft:scoreboard_slot",
     "minecraft:score_holder",
+    "minecraft:scoreboard_slot",
+    "minecraft:slot_source",
+    "minecraft:style",
+    "minecraft:swing_animation",
     "minecraft:swizzle",
     "minecraft:team",
-    "minecraft:item_slot",
-    "minecraft:item_slots",
-    "minecraft:resource_location",
-    "minecraft:function",
-    "minecraft:entity_anchor",
-    "minecraft:int_range",
-    "minecraft:float_range",
-    "minecraft:dimension",
-    "minecraft:gamemode",
-    "minecraft:time",
-    "minecraft:resource_or_tag",
-    "minecraft:resource_or_tag_key",
-    "minecraft:resource",
-    "minecraft:resource_key",
-    "minecraft:resource_selector",
+    "minecraft:team_color",
     "minecraft:template_mirror",
     "minecraft:template_rotation",
-    "minecraft:heightmap",
-    "minecraft:loot_table",
-    "minecraft:loot_predicate",
-    "minecraft:loot_modifier",
-    "minecraft:context_float_provider",
-    "minecraft:context_int_provider",
-    "minecraft:slot_source",
-    "minecraft:dialog",
-    "minecraft:feature",
-    "minecraft:swing_animation",
+    "minecraft:time",
     "minecraft:uuid",
+    "minecraft:vec2",
+    "minecraft:vec3",
+    "minecraft:word",
 ];
 
-/// The properties of an argument parser (`ArgumentTypeInfo.Template`) as
-/// one of the 26.3 parsers decoded from the network.
+/// The properties of an argument parser (`SerializableArgument.Type.streamCodec`) as
+/// one of the 26.4 parsers decoded from the network.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ArgumentProperties {
     None,
@@ -123,8 +186,6 @@ pub enum ArgumentProperties {
         min: Option<f64>,
         max: Option<f64>,
     },
-    /// StringArgumentType.StringType: 0 word, 1 phrase, 2 greedy.
-    String(i32),
     Entity {
         single: bool,
         players_only: bool,
@@ -133,49 +194,71 @@ pub enum ArgumentProperties {
         multiple: bool,
     },
     Time {
-        min: i32,
+        min: Option<i32>,
+        max: Option<i32>,
     },
+    /// ValidatableArgument.codecWithValidation carries a context_key_set registry id.
+    Context(i32),
     /// The resource arguments' registry.
     Registry(String),
+    Vec2 {
+        center_correct: bool,
+    },
+    Vec3 {
+        center_correct: bool,
+    },
+    /// `ByteBufCodecs.PATTERN` followed by an optional trusted text component.
+    Pattern {
+        pattern: String,
+        error_message: Option<Tag>,
+    },
 }
 
 impl ArgumentProperties {
-    /// ArgumentTypeInfo.deserializeFromNetwork for parser `id`.
+    pub fn uses_context(name: &str) -> bool {
+        matches!(
+            name,
+            "minecraft:context_float_provider"
+                | "minecraft:context_int_provider"
+                | "minecraft:loot_modifier"
+                | "minecraft:loot_predicate"
+                | "minecraft:loot_table"
+                | "minecraft:slot_source"
+        )
+    }
+
+    /// `SerializableArgument.Type.streamCodec` for parser `id`.
     pub fn read(r: &mut Reader, id: i32) -> Result<Self> {
-        let name = usize::try_from(id)
-            .ok()
-            .and_then(|i| ARGUMENT_TYPES.get(i))
-            .ok_or_else(|| crate::Error::new(format!("unknown argument type {id}")))?;
+        let name = Self::name(id)?;
         let flagged = |r: &mut Reader| -> Result<(bool, bool)> {
             let f = r.u8()?;
             Ok((f & 1 != 0, f & 2 != 0))
         };
-        Ok(match *name {
-            "brigadier:integer" => {
+        Ok(match name {
+            "minecraft:integer" => {
                 let (min, max) = flagged(r)?;
                 let min = if min { Some(r.i32()?) } else { None };
                 let max = if max { Some(r.i32()?) } else { None };
                 Self::Integer { min, max }
             }
-            "brigadier:long" => {
+            "minecraft:long" => {
                 let (min, max) = flagged(r)?;
                 let min = if min { Some(r.i64()?) } else { None };
                 let max = if max { Some(r.i64()?) } else { None };
                 Self::Long { min, max }
             }
-            "brigadier:float" => {
+            "minecraft:float" => {
                 let (min, max) = flagged(r)?;
                 let min = if min { Some(r.f32()?) } else { None };
                 let max = if max { Some(r.f32()?) } else { None };
                 Self::Float { min, max }
             }
-            "brigadier:double" => {
+            "minecraft:double" => {
                 let (min, max) = flagged(r)?;
                 let min = if min { Some(r.f64()?) } else { None };
                 let max = if max { Some(r.f64()?) } else { None };
                 Self::Double { min, max }
             }
-            "brigadier:string" => Self::String(r.varint()?),
             "minecraft:entity" => {
                 let f = r.u8()?;
                 Self::Entity {
@@ -184,14 +267,28 @@ impl ArgumentProperties {
                 }
             }
             "minecraft:score_holder" => Self::ScoreHolder {
-                multiple: r.u8()? & 1 != 0,
+                multiple: r.bool()?,
             },
-            "minecraft:time" => Self::Time { min: r.i32()? },
-            "minecraft:resource"
-            | "minecraft:resource_key"
-            | "minecraft:resource_or_tag"
-            | "minecraft:resource_or_tag_key"
-            | "minecraft:resource_selector" => Self::Registry(r.string(32767)?),
+            "minecraft:time" => {
+                let (min, max) = flagged(r)?;
+                let min = if min { Some(r.i32()?) } else { None };
+                let max = if max { Some(r.i32()?) } else { None };
+                Self::Time { min, max }
+            }
+            "minecraft:resource" | "minecraft:resource_or_tag" | "minecraft:resource_selector" => {
+                Self::Registry(r.string(32767)?)
+            }
+            "minecraft:vec2" => Self::Vec2 {
+                center_correct: r.bool()?,
+            },
+            "minecraft:vec3" => Self::Vec3 {
+                center_correct: r.bool()?,
+            },
+            "minecraft:pattern" => Self::Pattern {
+                pattern: r.string(32767)?,
+                error_message: if r.bool()? { Some(r.nbt()?) } else { None },
+            },
+            name if Self::uses_context(name) => Self::Context(r.varint()?),
             _ => Self::None,
         })
     }
@@ -199,12 +296,17 @@ impl ArgumentProperties {
     pub fn decode(id: i32, bytes: &[u8]) -> Result<Self> {
         Self::read(&mut Reader::new(bytes), id)
     }
+    fn name(id: i32) -> Result<&'static str> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|i| ARGUMENT_TYPES.get(i))
+            .copied()
+            .ok_or_else(|| crate::Error::new(format!("unknown argument type {id}")))
+    }
 }
 
-/// Reads past an argument node's parser properties.
-fn read_argument_properties(r: &mut Reader, id: i32) -> Result<()> {
-    ArgumentProperties::read(r, id).map(|_| ())
-}
+/// `minecraft:word`, the parser an argument node without one is written with.
+const WORD: i32 = 62;
 
 /// Whether following `edges` from any node never comes back to it. An index
 /// outside the nodes leads nowhere (the dispatcher drops it).
@@ -273,10 +375,10 @@ impl Codec<Commands> for Commands {
             if kind == 2 {
                 let id = r.varint()?;
                 let start = r.position();
-                read_argument_properties(r, id)?;
+                ArgumentProperties::read(r, id)?;
                 parser = Some((id, r.since(start).to_vec()));
                 if flags & 16 != 0 {
-                    suggestions = Some(r.string(32767)?);
+                    suggestions = Some(NodeSuggestions::read(r)?);
                 }
             }
             nodes.push(CommandNode {
@@ -334,11 +436,11 @@ impl Codec<Commands> for Commands {
                 w.string(&n.name);
             }
             if n.kind == 2 {
-                let (id, props) = n.parser.clone().unwrap_or((5, Vec::new()));
+                let (id, props) = n.parser.clone().unwrap_or((WORD, Vec::new()));
                 w.varint(id);
                 w.bytes(&props);
                 if let Some(s) = &n.suggestions {
-                    w.string(s);
+                    s.write(w);
                 }
             }
         }
@@ -370,6 +472,18 @@ impl crate::retained::OwnedHeap for CommandNode {
             .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(suggestions))
     }
 }
+impl crate::retained::OwnedHeap for NodeSuggestions {
+    fn owned_heap_bytes(&self) -> usize {
+        match self {
+            Self::Provider(field_0) => {
+                0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(field_0))
+            }
+            Self::Literal(field_0) => {
+                0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(field_0))
+            }
+        }
+    }
+}
 impl crate::retained::OwnedHeap for ArgumentProperties {
     fn owned_heap_bytes(&self) -> usize {
         match self {
@@ -386,9 +500,6 @@ impl crate::retained::OwnedHeap for ArgumentProperties {
             Self::Double { min, max } => 0usize
                 .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(min))
                 .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(max)),
-            Self::String(field_0) => {
-                0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(field_0))
-            }
             Self::Entity {
                 single,
                 players_only,
@@ -398,12 +509,22 @@ impl crate::retained::OwnedHeap for ArgumentProperties {
             Self::ScoreHolder { multiple } => {
                 0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(multiple))
             }
-            Self::Time { min } => {
-                0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(min))
-            }
+            Self::Time { min, max } => 0usize
+                .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(min))
+                .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(max)),
+            Self::Context(_) => 0,
             Self::Registry(field_0) => {
                 0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(field_0))
             }
+            Self::Vec2 { center_correct } | Self::Vec3 { center_correct } => {
+                0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(center_correct))
+            }
+            Self::Pattern {
+                pattern,
+                error_message,
+            } => 0usize
+                .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(pattern))
+                .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(error_message)),
         }
     }
 }
@@ -416,3 +537,214 @@ impl crate::retained::OwnedHeap for Commands {
     }
 }
 // End generated retained traversals.
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(name: &str) -> i32 {
+        ARGUMENT_TYPES.iter().position(|&n| n == name).unwrap() as i32
+    }
+
+    fn string_bytes(name: &str) -> Vec<u8> {
+        std::iter::once(name.len() as u8)
+            .chain(name.bytes())
+            .collect()
+    }
+
+    /// Property fixtures from the 26.4 `STREAM_CODEC` declarations, independent of the reader.
+    fn property_fixtures() -> Vec<(i32, Vec<u8>, ArgumentProperties)> {
+        vec![
+            (
+                id("minecraft:context_float_provider"),
+                vec![7],
+                ArgumentProperties::Context(7),
+            ),
+            (
+                id("minecraft:integer"),
+                vec![3, 0, 0, 0, 1, 0, 0, 0, 9],
+                ArgumentProperties::Integer {
+                    min: Some(1),
+                    max: Some(9),
+                },
+            ),
+            (
+                id("minecraft:long"),
+                vec![2, 0, 0, 0, 0, 0, 0, 0, 10],
+                ArgumentProperties::Long {
+                    min: None,
+                    max: Some(10),
+                },
+            ),
+            (
+                id("minecraft:float"),
+                vec![3, 63, 0, 0, 0, 64, 32, 0, 0],
+                ArgumentProperties::Float {
+                    min: Some(0.5),
+                    max: Some(2.5),
+                },
+            ),
+            (
+                id("minecraft:double"),
+                vec![1, 191, 244, 0, 0, 0, 0, 0, 0],
+                ArgumentProperties::Double {
+                    min: Some(-1.25),
+                    max: None,
+                },
+            ),
+            (
+                id("minecraft:entity"),
+                vec![3],
+                ArgumentProperties::Entity {
+                    single: true,
+                    players_only: true,
+                },
+            ),
+            (
+                id("minecraft:score_holder"),
+                vec![1],
+                ArgumentProperties::ScoreHolder { multiple: true },
+            ),
+            (
+                id("minecraft:time"),
+                vec![3, 255, 255, 255, 253, 0, 0, 0, 8],
+                ArgumentProperties::Time {
+                    min: Some(-3),
+                    max: Some(8),
+                },
+            ),
+            (
+                id("minecraft:resource"),
+                string_bytes("minecraft:item"),
+                ArgumentProperties::Registry("minecraft:item".into()),
+            ),
+            (
+                id("minecraft:resource_or_tag"),
+                string_bytes("minecraft:block"),
+                ArgumentProperties::Registry("minecraft:block".into()),
+            ),
+            (
+                id("minecraft:resource_selector"),
+                string_bytes("minecraft:entity_type"),
+                ArgumentProperties::Registry("minecraft:entity_type".into()),
+            ),
+            (
+                id("minecraft:vec2"),
+                vec![0],
+                ArgumentProperties::Vec2 {
+                    center_correct: false,
+                },
+            ),
+            (
+                id("minecraft:vec3"),
+                vec![1],
+                ArgumentProperties::Vec3 {
+                    center_correct: true,
+                },
+            ),
+            (
+                id("minecraft:pattern"),
+                vec![2, b'a', b'+', 1, 8, 0, 1, b'x'],
+                ArgumentProperties::Pattern {
+                    pattern: "a+".into(),
+                    error_message: Some(Tag::String("x".into())),
+                },
+            ),
+        ]
+    }
+
+    #[test]
+    fn argument_properties_match_26_4_vanilla_layouts() {
+        for (id, bytes, expected) in property_fixtures() {
+            let mut r = Reader::new(&bytes);
+            assert_eq!(ArgumentProperties::read(&mut r, id), Ok(expected));
+            assert_eq!(r.remaining(), 0, "{}", ARGUMENT_TYPES[id as usize]);
+        }
+
+        // A whole tree with every parser and a suggestion after each one: a property reader
+        // that consumes too few or too many bytes shifts the next node and cannot reach the root.
+        let mut w = Writer::new();
+        w.varint(ARGUMENT_TYPES.len() as i32 + 1);
+        w.u8(0);
+        w.varint(ARGUMENT_TYPES.len() as i32);
+        for child in 1..=ARGUMENT_TYPES.len() as i32 {
+            w.varint(child);
+        }
+        for parser in 0..ARGUMENT_TYPES.len() as i32 {
+            let properties = property_fixtures()
+                .into_iter()
+                .find(|(id, _, _)| *id == parser)
+                .map_or_else(
+                    || match ARGUMENT_TYPES[parser as usize] {
+                        "minecraft:context_int_provider"
+                        | "minecraft:loot_modifier"
+                        | "minecraft:loot_predicate"
+                        | "minecraft:loot_table"
+                        | "minecraft:slot_source" => vec![4],
+                        _ => Vec::new(),
+                    },
+                    |(_, bytes, _)| bytes,
+                );
+            w.u8(2 | 4 | 16);
+            w.varint(0);
+            w.string("value");
+            w.varint(parser);
+            w.bytes(&properties);
+            w.varint(0); // minecraft:ask_server
+        }
+        w.varint(0);
+        let tree = Commands::read(&mut Reader::new(&w.data)).unwrap();
+        assert_eq!(tree.nodes.len(), ARGUMENT_TYPES.len() + 1);
+        assert_eq!(tree.root, 0);
+        assert!(
+            tree.nodes[1..]
+                .iter()
+                .all(|node| node.suggestions == Some(NodeSuggestions::ask_server()))
+        );
+    }
+
+    /// 26.4's nodes carry `SerializableSuggestionTypes.STREAM_CODEC`: a `command_suggestion_type`
+    /// id (registries report: available_sounds 1, literal 4) and the type's fields.
+    #[test]
+    fn suggestions_are_registry_ids_with_their_fields() {
+        let node = |w: &mut Writer, suggestion: &[u8]| {
+            w.u8(2 | 16);
+            w.varint(0);
+            w.string("a");
+            w.varint(id("minecraft:bool"));
+            w.bytes(suggestion);
+        };
+        let tree = |suggestion: &[u8]| {
+            let mut w = Writer::new();
+            w.varint(2);
+            w.u8(0);
+            w.varint(1);
+            w.varint(1);
+            node(&mut w, suggestion);
+            w.varint(0);
+            w.data
+        };
+        let mut literal = Writer::new();
+        literal.varint(4);
+        literal.varint(2);
+        literal.string("1s");
+        literal.string("3s");
+        for (wire, expected) in [
+            (
+                vec![1],
+                NodeSuggestions::Provider("minecraft:available_sounds".into()),
+            ),
+            (
+                literal.data.clone(),
+                NodeSuggestions::Literal(vec!["1s".into(), "3s".into()]),
+            ),
+        ] {
+            let bytes = tree(&wire);
+            let read = Commands::read(&mut Reader::new(&bytes)).unwrap();
+            assert_eq!(read.nodes[1].suggestions, Some(expected));
+            let mut w = Writer::new();
+            Commands::write(&read, &mut w);
+            assert_eq!(w.data, bytes);
+        }
+    }
+}

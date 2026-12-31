@@ -3251,7 +3251,9 @@ impl Hub {
             T::EntityEffect | T::TintedLeaves | T::Flash => Some(ParticleData::Color(
                 (sunrise_core::jmath::round_f32(c[3].clamp(0.0, 1.0) * 255.0) << 24) | rgb,
             )),
-            T::DragonBreath | T::SculkCharge => Some(ParticleData::Scalar(options.scale)),
+            T::DragonBreath | T::SculkCharge | T::BubbleColumnUp | T::CurrentDown => {
+                Some(ParticleData::Scalar(options.scale))
+            }
             T::Shriek => Some(ParticleData::Delay(options.scale as i32)),
             T::Geyser | T::GeyserPlume => Some(ParticleData::Geyser(options.geyser?.0)),
             T::GeyserBase | T::GeyserPoof => {
@@ -3347,6 +3349,11 @@ impl Hub {
             (T::DragonBreath | T::SculkCharge, D::Scalar(v)) => Some(ParticleData::Scalar(*v)),
             (T::DragonBreath | T::SculkCharge, D::None) => Some(ParticleData::Scalar(1.0)),
             (T::DragonBreath | T::SculkCharge, _) => return None,
+            // 26.4 `BubbleColumnUpParticleOptions.popChance` and
+            // `WaterCurrentDownParticleOptions.radius`, both 0.5 by default.
+            (T::BubbleColumnUp | T::CurrentDown, D::Scalar(v)) => Some(ParticleData::Scalar(*v)),
+            (T::BubbleColumnUp | T::CurrentDown, D::None) => Some(ParticleData::Scalar(0.5)),
+            (T::BubbleColumnUp | T::CurrentDown, _) => return None,
             (T::Shriek, D::Delay(d)) => Some(ParticleData::Delay(*d)),
             (T::Shriek, D::None) => Some(ParticleData::Delay(1)),
             (T::Shriek, _) => return None,
@@ -7079,7 +7086,7 @@ pub(super) mod tests {
     /// carries came a tick after the Lunge's impulse (lunge_motion).
     #[test]
     fn a_stab_keeps_the_move_behind_it_in_its_tick() {
-        let (hub, slab, handled, before) = drain_action_then_move(8);
+        let (hub, slab, handled, before) = drain_action_then_move(9);
         assert!(
             matches!(handled[..], [S::PlayerAction(_)]),
             "the game was handed {handled:?}"

@@ -282,7 +282,7 @@ def egg_and_pickup_cases(states, only):
             for patch, spawned, count in [(None, 'pig', 2), ('"minecraft:entity_data":{id:"minecraft:cow"}', 'cow', 2),
                                           ('"minecraft:entity_data":{id:"minecraft:sheep"}', 'sheep', 2),
                                           ('"minecraft:entity_data":{id:"cow"}', 'cow', 1),
-                                          ('"!minecraft:entity_data":{}', None, 2)]:
+                                          ('"!minecraft:entity_data":{}', '', 2)]:
                 item = plain('pig_spawn_egg', count) if patch is None else (
                     '{id:"minecraft:pig_spawn_egg",count:%d,components:{%s}}' % (count, patch))
                 cells = [[0, 0, 0, states.get('dispenser', facing=facing, triggered='false')]]
@@ -290,7 +290,8 @@ def egg_and_pickup_cases(states, only):
                     cells.append([dx, dy - 1, dz, states.get('stone')])
                 yield dict(seed=1, time=0, mode='dispense', pos=[0, 0, 0], cells=cells,
                            items=[[0, 0, 0, 0, item]],
-                           expected_spawn=['minecraft:' + spawned] if spawned else ['minecraft:item'])
+                           # 26.4: spawn_mob fails on a null type; nothing spawns or drops.
+                           expected_spawn=['minecraft:' + spawned] if spawned else [])
     if not only or only in 'minecraft:shears mooshroom_pickup':
         for kind, brown in [('mooshroom', False), ('mooshroom', True), ('sheep', False)]:
             for baby in (False, True):

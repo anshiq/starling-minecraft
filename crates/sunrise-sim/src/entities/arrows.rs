@@ -11,7 +11,7 @@ use crate::{
     blocks::BlockFacts,
     collisions::SceneCollisions,
     mobs::Who,
-    motion::{FluidResources, LAVA, WATER},
+    motion::{FluidResources, WATER},
     projectiles::{Hit, Projectile, TargetCandidate, TargetOrder, compute_margin},
     world::World,
 };

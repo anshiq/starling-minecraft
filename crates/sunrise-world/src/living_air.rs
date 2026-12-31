@@ -123,9 +123,18 @@ pub(crate) fn move_relative<W: LivingAirWorld>(
 ) -> Result<bool, W::Error> {
     let yaw = world.yaw()?;
     let before = world.velocity();
-    world.set_velocity(before.add_vector(input_vector(input.applied, speed, yaw)))?;
+    let applied = input_vector(input.applied, speed, yaw);
+    // 26.4 `Entity.addDeltaMovement` drops a non-finite delta entirely.
+    if applied.is_finite() {
+        world.set_velocity(before.add_vector(applied))?;
+    }
     Ok(input.original.is_some_and(|original| {
-        let original = before.add_vector(input_vector(original, speed, yaw));
+        let delta = input_vector(original, speed, yaw);
+        let original = if delta.is_finite() {
+            before.add_vector(delta)
+        } else {
+            before
+        };
         // The comparison has no physical write. Mirror setDeltaMovement's
         // unchanged result if the hypothetical sum would have been refused.
         let original = if original.is_finite() {

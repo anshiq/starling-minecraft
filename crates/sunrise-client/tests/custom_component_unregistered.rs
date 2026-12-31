@@ -5,7 +5,7 @@ use sunrise_protocol::{
     item::Slot,
 };
 
-const FIRST_CUSTOM_ID: i32 = 122;
+const FIRST_CUSTOM_ID: i32 = 123;
 
 #[test]
 fn unregistered_custom_component_id_is_unknown() {

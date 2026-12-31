@@ -443,7 +443,18 @@ fn version_of(index: &Index, p: &index::Project, v: &index::Version) -> Version 
         required: v.requires.iter().map(|r| r.id.clone()).collect(),
         blocked: index
             .revoked(&p.id, &v.file.sha256)
-            .map(|r| format!("taken down: {}", r.reason)),
+            .map(|r| format!("taken down: {}", r.reason))
+            .or_else(|| {
+                (index::previous_game(&v.game, GAME)
+                    && !v.targets(&p.kind, GAME)
+                    && p.kind == index::Kind::Mod)
+                    .then(|| {
+                        crate::i18n::tr(
+                            "Made for Sunrise's earlier mod system: it can't be installed yet.",
+                        )
+                        .to_string()
+                    })
+            }),
     }
 }
 
@@ -516,7 +527,7 @@ fn search(index: &Index, query: &Query) -> Vec<Project> {
                 .all(|c| p.categories.contains(c))
                 && query.filters.tags.iter().all(|t| p.tags.contains(t))
         })
-        .filter(|p| query.everything || p.versions.iter().any(|v| v.game == GAME))
+        .filter(|p| query.everything || p.versions.iter().any(|v| v.targets(&p.kind, GAME)))
         .collect();
     let day = |p: &index::Project, newest: bool| {
         let days = p.versions.iter().map(|v| v.published.as_str());
@@ -830,7 +841,7 @@ fn newest<'a>(index: &Index, p: &'a index::Project) -> Result<&'a index::Version
     };
     let mut taken_down = None;
     let mut first = None;
-    for v in p.versions.iter().filter(|v| v.game == GAME) {
+    for v in p.versions.iter().filter(|v| v.targets(&p.kind, GAME)) {
         if let Some(r) = index.revoked(&p.id, &v.file.sha256) {
             taken_down.get_or_insert(r);
         } else if built.is_empty() || built.contains(&v.file.sha256) {
@@ -844,7 +855,11 @@ fn newest<'a>(index: &Index, p: &'a index::Project) -> Result<&'a index::Version
     }
     Err(match taken_down {
         Some(r) => format!("{} was taken down: {}", p.name, r.reason),
-        None => format!("{} has no version for {GAME} to install.", p.name),
+        None => crate::i18n::trf(
+            "{mod} has no version for {game} to install.",
+            &[("mod", &p.name), ("game", GAME)],
+        )
+        .to_string(),
     })
 }
 
@@ -883,6 +898,13 @@ fn install_version_guarded(
     let project = project_of(p).ok_or_else(|| format!("{} can't be installed here.", p.name))?;
     if let Some(r) = index.revoked(&p.id, &v.file.sha256) {
         return Err(format!("{} was taken down: {}", p.name, r.reason));
+    }
+    if !v.targets(&p.kind, GAME) {
+        return Err(crate::i18n::trf(
+            "{mod} has no version for {game} to install.",
+            &[("mod", &p.name), ("game", GAME)],
+        )
+        .to_string());
     }
     let native = p.kind == index::Kind::NativeMod;
     let relative = match native {
@@ -948,6 +970,21 @@ fn install_version_guarded(
                 false => Err(format!("it is {}, not {}", b.manifest.id, p.id)),
             }),
             false => Ok(trust),
+        }
+    });
+    // A mod made for the previous game installs only when it reaches no game internals: the
+    // index doesn't list them, so the verified manifest says.
+    let checked = checked.and_then(|trust| {
+        if p.kind != index::Kind::Mod || v.game == GAME {
+            return Ok(trust);
+        }
+        match sunrise_mod_package::Package::read(&path)?.manifest.internals.is_empty() {
+            true => Ok(trust),
+            false => Err(crate::i18n::trf(
+                "{mod} uses game internals and needs an update for Minecraft {game}.",
+                &[("mod", &p.name), ("game", GAME)],
+            )
+            .to_string()),
         }
     });
     let trust = checked

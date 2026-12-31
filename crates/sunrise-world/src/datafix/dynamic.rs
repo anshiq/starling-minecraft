@@ -249,6 +249,20 @@ pub fn namespaced(id: &str) -> String {
     }
 }
 
+/// `NamespacedSchema.ensureNamespaced` of 26.4, which no longer validates the
+/// characters: `mobSpell` becomes `minecraft:mobSpell` where [`namespaced`]
+/// keeps it. For ids of data newer than 1.13; legacy ids go through [`namespaced`].
+pub fn ensure_namespaced(id: &str) -> String {
+    if id == "DUMMY" {
+        return id.to_owned();
+    }
+    match id.find(':') {
+        Some(0) => format!("minecraft{id}"),
+        Some(_) => id.to_owned(),
+        None => format!("minecraft:{id}"),
+    }
+}
+
 /// `Dynamic.asLongStreamOpt` over `NbtOps`: a long array, or a list or array
 /// whose elements are all numbers.
 pub(crate) fn as_long_stream(tag: Option<&Tag>) -> Option<Vec<i64>> {

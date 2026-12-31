@@ -43,7 +43,10 @@ QUERIES = ['', 'anvil', 'Anvil', 'ANVIL', 'crafting', 'crafting table', 'smithin
            ':anvil', ':', 'anvil:', 'minecraft: anvil', ' minecraft : anvil ', 'diamond_sword', 'diamond sword',
            'attack', 'when in main hand', '+', '-3', 'command', 'barrier', 'debug', 'light', 'structure', 'jigsaw',
            '#', '#logs', '#minecraft:logs', '#minecraft:', '#:planks', '#wool', '#LOGS', '#swords', '#anvil', '#xyz',
-           '#minecraft', '#enchantable/', 'é', 'İ', 'Σ']
+           '#minecraft', '#enchantable/', 'é', 'İ', 'Σ',
+           # 26.4 items: search coverage for the new weapons, mounts and blocks.
+           'spear', 'iron spear', 'harness', 'ice ball', 'nautilus', 'cushion', 'poplar', 'brittle ice',
+           'sulfur', 'cinnabar', 'calcite', 'frostbite', 'freezing', 'packed ice bricks', 'snow bricks']
 FRENCH_QUERIES = ['canalisation', 'CANALISATION', 'minecraft:canalisation', 'canalisation i', 'channeling',
                   'tranchant', 'tranchant v', 'raccommodage', 'mending', 'livre enchanté', '#logs']
 

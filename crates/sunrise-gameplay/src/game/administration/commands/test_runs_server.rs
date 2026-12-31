@@ -164,23 +164,36 @@ impl crate::game::ServerGame<'_> {
             Info::new(id, key, def, None, dim, rotation).with_retry(retry),
         ))
     }
+    /// The `tests` selector resolved against the test instance registry:
+    /// `Result.selectFromRegistry` (26.4) fails the command when it matches
+    /// nothing, before the command searches or runs anything.
+    pub(in crate::game::server_side) fn selected_tests(&self, ctx: &Context) -> R<Vec<String>> {
+        let Some(Arg::Str(pattern)) = ctx.get("tests") else {
+            return Ok(Vec::new());
+        };
+        let tests: Vec<String> = sunrise_command::args::select_resources(
+            self.common.ui.registries.ids("minecraft:test_instance"),
+            pattern,
+        )
+        .into_iter()
+        .cloned()
+        .collect();
+        if tests.is_empty() {
+            return Err(err(
+                "argument.resource_selector.not_found",
+                &[pattern, &"minecraft:test_instance"],
+            ));
+        }
+        Ok(tests)
+    }
     /// `TestCommand.verify`.
     pub(in crate::game) fn test_verify(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
         ctx: &Context,
     ) -> R<i32> {
+        let tests = self.selected_tests(ctx)?;
         self.clear_game_tests(lp);
-        let tests = match ctx.get("tests") {
-            Some(Arg::Str(pattern)) => sunrise_command::args::select_resources(
-                self.common.ui.registries.ids("minecraft:test_instance"),
-                pattern,
-            )
-            .into_iter()
-            .cloned()
-            .collect(),
-            _ => Vec::new(),
-        };
         let finder = Finder::Selection { tests, copies: 1 };
         let mut infos = Vec::new();
         for pos in self.finder_positions(lp, &finder) {

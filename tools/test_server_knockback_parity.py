@@ -386,8 +386,8 @@ DATA = re.compile(r'^chat \S+ has the following entity data: \[(.*)\]$')
 
 
 def compared(lines):
-    """Per case, what is compared: the mob's Pos and Motion (to 1e-9), and each player's motion packets, the push
-    each explosion packet carries for them and their sprint flag."""
+    """Per case, what is compared: the mob's Pos and Motion (to 1e-9), and each player's motion packets, the impulse
+    an explosion adds for them and their sprint flag."""
     cases = {}
     for line in lines:
         who, step, text = line.split(' ', 2)

@@ -563,7 +563,7 @@ impl crate::game::ServerGame<'_> {
             Some(
                 progress
                     .advancements
-                    .to_ordered_json(&self.common.adv.tree, sunrise_world::DATA_VERSION),
+                    .to_ordered_json(&self.common.adv.tree, sunrise_world::WORLD_DATA_VERSION),
             )
         };
         let stats = self

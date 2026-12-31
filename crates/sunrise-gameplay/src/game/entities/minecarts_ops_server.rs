@@ -267,6 +267,16 @@ impl ServerGame<'_> {
         at: [f64; 3],
         items: &[Option<ItemStack>],
     ) {
+        // ContainerEntity.chestVehicleRemoved (26.4): the contents spill on a
+        // destroying removal only with the entity_drops gamerule on.
+        if !self
+            .common
+            .ui
+            .rules
+            .bool_at(sunrise_game_data::gamerules::vanilla::ENTITY_DROPS)
+        {
+            return;
+        }
         for stack in items {
             let count = stack.as_ref().map_or(0, |s| s.count);
             let pieces = sunrise_world::level::removal::drop_item_stack_at(

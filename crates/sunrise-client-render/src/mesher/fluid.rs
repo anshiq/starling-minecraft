@@ -311,6 +311,9 @@ pub(super) fn tesselate<M: CellMasks>(
         crate::mesher::hdr_tier("lava", 15)
     };
     let color = |by: f32| {
+        // 26.4's `FluidRenderer.Output` carries the shade as a byte,
+        // `Math.round(shade * 255)`, not the float itself.
+        let by = (by * 255.0).round() / 255.0;
         let rgb = [16, 8, 0].map(|shift| lighting::scale((tint >> shift & 255) as i32, by) as u32);
         if separate_ao {
             pack_rgb(rgb)

@@ -465,21 +465,20 @@ fn crop_and_pitcher_crop_pre_light_re_query_and_silent_soil() {
 
 #[test]
 fn mushroom_sea_pickle_and_non_soil_plants() {
+    // 26.4 `MushroomBlock.canSurvive`: the soil's answer, else center support below at any
+    // light; the light-override tag and `mayPlaceOn` no longer take part.
     let mushroom = id("brown_mushroom");
     let mut w = SoilWorld::on("mycelium");
-    for soil in [Answer(false), Inert] {
-        assert!(w.eval(mushroom, soil));
-        w.assert_soil(mushroom, "mycelium", BELOW, Direction::Up);
-    }
+    assert!(!w.eval(mushroom, Answer(false)));
+    w.assert_soil(mushroom, "mycelium", BELOW, Direction::Up);
     w.brightness = 15;
     assert!(w.eval_on("glass", mushroom, Answer(true)));
+    assert!(w.eval_on("stone", mushroom, Unanswered) && w.soil_asked.len() == 1);
+    assert!(w.may_place_on_asked.is_empty());
     w.brightness = 0;
-    assert!(!w.eval_on("stone", mushroom, Answer(false)));
-    assert!(w.eval(mushroom, Unanswered) && w.soil_asked.len() == 1);
-    assert_eq!(w.may_place_on_asked, [(mushroom, id("stone"), BELOW)]);
     assert!(!w.eval_on("glass", mushroom, Unanswered));
     w.may_place_on = Answer(true);
-    assert!(w.eval(mushroom, Unanswered) && w.soil_asked.len() == 1);
+    assert!(!w.eval(mushroom, Unanswered) && w.may_place_on_asked.is_empty());
 
     // SeaPickle asks part_may_place_on only; GrowingPlant (kelp) and Vine never ask soil.
     let pickle = id("sea_pickle");

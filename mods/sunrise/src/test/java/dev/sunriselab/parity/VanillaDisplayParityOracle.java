@@ -232,7 +232,7 @@ public final class VanillaDisplayParityOracle {
         int blockLight = 0;
         int skyLight = 0;
 
-        StubClientLevel() { super(null, null, null, null, 0, 0, null, false, 0L, 0); }
+        StubClientLevel() { super(null, null, null, null, 0, 0, null, 0); }
 
         @Override public RegistryAccess registryAccess() { return ParityData.access; }
         @Override public net.minecraft.world.scores.Scoreboard getScoreboard() { return scoreboard; }

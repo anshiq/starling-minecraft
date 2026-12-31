@@ -1,4 +1,4 @@
-//! `sunrise-bots`: load-test bots for any Minecraft Java Edition 26.3 server, vanilla, Paper or Sunrise
+//! `sunrise-bots`: load-test bots for any Minecraft Java Edition 26.4 server, vanilla, Paper or Sunrise
 //! (docs/server.md, section 9). Each bot logs in offline, goes through configuration as vanilla's client
 //! does, answers keep-alives and pings, accepts teleports, acknowledges chunk batches, and moves at 20 Hz.
 //!
@@ -44,7 +44,7 @@ use sunrise_protocol::{
     PROTOCOL_VERSION,
     buf::Reader,
     connection::{ConnWriter, Connection, Counters},
-    crypto::offline_uuid,
+    crypto::{OPTION_COMPRESSION, offline_uuid},
     entity_data, ids,
     item::Stack,
     packets::{
@@ -56,7 +56,7 @@ use sunrise_protocol::{
 };
 
 const HELP: &str = "\
-sunrise-bots: load-test bots for a Minecraft Java Edition 26.3 server (offline mode, creative)
+sunrise-bots: load-test bots for a Minecraft Java Edition 26.4 server (offline mode, creative)
 
   --server HOST:PORT     default 127.0.0.1:25565
   --bots N               default 10
@@ -989,18 +989,34 @@ fn join(o: &Options, name: &str) -> Result<Connection, String> {
         .encode(),
     )
     .map_err(err)?;
+    let mut pending_compression = None;
     loop {
         let (id, body) = c.recv().map_err(err)?;
         match login::Clientbound::decode(id, &body).map_err(err)? {
-            login::Clientbound::Compression(p) => c.set_compression(p.threshold),
-            login::Clientbound::LoginFinished(_) => {
+            login::Clientbound::SetupCompression(p) => pending_compression = Some(p.threshold),
+            login::Clientbound::LoginFinished(p) => {
+                if p.options & OPTION_COMPRESSION != 0 {
+                    let threshold =
+                        pending_compression.ok_or("compression was enabled without a threshold")?;
+                    c.set_compression_inbound(threshold);
+                }
                 c.send(&login::Serverbound::LoginAcknowledged(Empty).encode())
                     .map_err(err)?;
+                if p.options & OPTION_COMPRESSION != 0 {
+                    let threshold =
+                        pending_compression.ok_or("compression was enabled without a threshold")?;
+                    c.set_compression_outbound(threshold);
+                }
                 break;
             }
             login::Clientbound::Disconnect(p) => return Err(format!("refused: {}", p.reason_json)),
-            login::Clientbound::Hello(_) => {
+            login::Clientbound::Key(_) => {
                 return Err("the server is in online mode; bots need online-mode=false".into());
+            }
+            login::Clientbound::ApplyOptions(_) => {
+                return Err(
+                    "the server enabled connection options; bots need online-mode=false".into(),
+                );
             }
             login::Clientbound::CustomQuery(p) => c
                 .send(

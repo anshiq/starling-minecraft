@@ -1,5 +1,5 @@
 //! `/effect` (EffectCommands) and `/enchant` (EnchantCommand).
-use super::{Arg, Context, R, Target, err, texts};
+use super::{Arg, CommandError, Context, R, Target, err, texts};
 use mod_api::EquipmentSlot;
 use sunrise_game_data::text::{self, Style, Text};
 use sunrise_gameplay_common::game::{
@@ -12,36 +12,64 @@ use sunrise_level::{
     effects::EffectInstance,
 };
 
-/// `CommandResponseTracker` over targets: elements with a non-zero result.
+/// `CommandResponseTracker` over targets (26.4): every selected target is
+/// tracked with the count of effects applied to (or removed from) it; the
+/// total is the command's result, and the success messages and the failure
+/// dispatch (`ElementType.NON_ZERO` for feedback, `ANY` for the give/clear
+/// errors) read the tracked and the non-zero counts from it.
 #[derive(Default)]
 pub(in crate::game) struct Tracker {
     pub(in crate::game) total: i32,
-    pub(in crate::game) changed: Vec<Target>,
+    pub(in crate::game) tracked: Vec<(Target, i32)>,
 }
 impl Tracker {
-    pub(in crate::game) fn track(&mut self, t: Target, changed: bool) {
-        if changed {
-            self.total += 1;
-            self.changed.push(t);
+    pub(in crate::game) fn track(&mut self, t: Target, value: i32) {
+        self.total += value;
+        self.tracked.push((t, value));
+    }
+    pub(in crate::game) fn nonzero_count(&self) -> usize {
+        self.tracked.iter().filter(|(_, v)| *v != 0).count()
+    }
+    /// The only target with a non-zero value, when exactly one has one.
+    pub(in crate::game) fn only_nonzero(&self) -> Option<(Target, i32)> {
+        let mut changed = self.tracked.iter().filter(|(_, v)| *v != 0);
+        match (changed.next(), changed.next()) {
+            (Some(&(t, v)), None) => Some((t, v)),
+            _ => None,
         }
     }
 }
-pub(in crate::game) fn effect_name(id: &str) -> Text {
-    Text::translate(&brewing::description_id(id), &[])
-}
 impl crate::game::ServerGame<'_> {
-    pub(in crate::game::server_side) fn effect_arg(
+    /// `ResourceOrTagArgument.getResourceOrTag`'s iterable (26.4): one
+    /// effect, or a `minecraft:mob_effect` tag's effects (unknown entries
+    /// drop out, as an unbound holder set's would). An empty tag gives an
+    /// empty list, which the commands refuse with
+    /// `commands.effect.no_effects`.
+    pub(in crate::game::server_side) fn effect_args(
+        &self,
         ctx: &Context,
-    ) -> R<&'static brewing::EffectDef> {
+    ) -> R<Vec<&'static brewing::EffectDef>> {
         let Some(Arg::Resource(id)) = ctx.get("effect") else {
             return Err(err("argument.resource.invalid_type", &[]));
         };
-        brewing::effect(id).ok_or_else(|| {
-            err(
-                "argument.resource.not_found",
-                &[id, &"minecraft:mob_effect"],
-            )
-        })
+        if let Some(tag) = id.strip_prefix('#') {
+            let mut out: Vec<&'static brewing::EffectDef> = Vec::new();
+            for entry in self.tag_entries("mob_effect", tag) {
+                if let Some(def) = brewing::effect(&entry)
+                    && !out.iter().any(|have| have.id == def.id)
+                {
+                    out.push(def);
+                }
+            }
+            Ok(out)
+        } else {
+            brewing::effect(id).map(|def| vec![def]).ok_or_else(|| {
+                err(
+                    "argument.resource.not_found",
+                    &[id, &"minecraft:mob_effect"],
+                )
+            })
+        }
     }
     /// The executing entity for argument-less forms (the player).
     pub(in crate::game::server_side) fn living_targets(
@@ -55,57 +83,101 @@ impl crate::game::ServerGame<'_> {
             Ok(vec![self.implied_player(lp)])
         }
     }
-    /// `EffectCommands.clearEffects` / `clearEffect`.
+    /// `EffectCommands.clearEffects` / `clearEffect` (26.4): the specific
+    /// form removes every effect of the resource-or-tag from every target,
+    /// counting each removal, like `giveEffect` counts each application.
     pub(in crate::game::server_side) fn cmd_effect_clear(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
         ctx: &Context,
     ) -> R<i32> {
-        let effect = if ctx.get("effect").is_some() {
-            Some(Self::effect_arg(ctx)?)
+        let effects = if ctx.get("effect").is_some() {
+            Some(self.effect_args(ctx)?)
         } else {
             None
         };
+        if let Some(effects) = &effects
+            && effects.is_empty()
+        {
+            return Err(err("commands.effect.no_effects", &[]));
+        }
         let mut tracker = Tracker::default();
         for t in self.living_targets(lp, ctx)? {
-            let changed = match (t, effect) {
-                (Target::Player | Target::Guest(_), None) => self
-                    .for_player(lp, t, |g, lp| g.remove_player_effects(lp, None))
-                    .unwrap_or(false),
-                (Target::Player | Target::Guest(_), Some(e)) => self
-                    .for_player(lp, t, |g, lp| g.remove_player_effects(lp, Some(e.index)))
-                    .unwrap_or(false),
-                (Target::Mob(id), e) => super::entity_key_of(&lp.common.lv.store, id)
-                    .and_then(|key| {
-                        self.with_mob_turn(lp, key, |t| {
-                            t.mob.retain_effects(t.synced, |x| {
-                                e.is_some_and(|e| x.id != namespaced(e.id))
+            let removed = match (&effects, t) {
+                (None, Target::Player | Target::Guest(_)) => i32::from(
+                    self.for_player(lp, t, |g, lp| g.remove_player_effects(lp, None))
+                        .unwrap_or(false),
+                ),
+                (Some(effects), Target::Player | Target::Guest(_)) => effects
+                    .iter()
+                    .filter(|e| {
+                        self.for_player(lp, t, |g, lp| g.remove_player_effects(lp, Some(e.index)))
+                            .unwrap_or(false)
+                    })
+                    .count()
+                    as i32,
+                (None, Target::Mob(id)) => i32::from(
+                    super::entity_key_of(&lp.common.lv.store, id)
+                        .and_then(|key| {
+                            self.with_mob_turn(lp, key, |t| {
+                                t.mob.retain_effects(t.synced, |_| false)
                             })
                         })
-                    })
-                    .unwrap_or(false),
-                _ => continue,
+                        .unwrap_or(false),
+                ),
+                (Some(effects), Target::Mob(id)) => {
+                    let mut removed = 0;
+                    for e in effects {
+                        let name = namespaced(e.id);
+                        if super::entity_key_of(&lp.common.lv.store, id)
+                            .and_then(|key| {
+                                self.with_mob_turn(lp, key, |t| {
+                                    t.mob.retain_effects(t.synced, |x| x.id != name)
+                                })
+                            })
+                            .unwrap_or(false)
+                        {
+                            removed += 1;
+                        }
+                    }
+                    removed
+                }
+                _ => 0,
             };
-            tracker.track(t, changed);
+            tracker.track(t, removed);
         }
-        let message = match (tracker.changed.as_slice(), effect) {
-            ([], None) => return Err(err("commands.effect.clear.everything.failed", &[])),
-            ([], Some(_)) => return Err(err("commands.effect.clear.specific.failed", &[])),
-            ([one], None) => Text::translate(
+        if tracker.total == 0 {
+            return Err(match &effects {
+                None => err("commands.effect.clear.everything.failed", &[]),
+                Some(_) if tracker.tracked.len() == 1 => CommandError::new(Text::translate(
+                    "commands.effect.clear.specific.failed.single",
+                    &[self.target_name(lp, tracker.tracked[0].0)],
+                )),
+                Some(_) => CommandError::new(Text::translate(
+                    "commands.effect.clear.specific.failed.multiple",
+                    &[Text::literal(tracker.tracked.len().to_string())],
+                )),
+            });
+        }
+        let message = match (&effects, tracker.only_nonzero()) {
+            (None, Some((one, _))) if tracker.nonzero_count() == 1 => Text::translate(
                 "commands.effect.clear.everything.success.single",
-                &[self.target_name(lp, *one)],
+                &[self.target_name(lp, one)],
             ),
-            (many, None) => Text::translate(
+            (None, _) => Text::translate(
                 "commands.effect.clear.everything.success.multiple",
-                &[Text::literal(many.len().to_string())],
+                &[Text::literal(tracker.nonzero_count().to_string())],
             ),
-            ([one], Some(e)) => Text::translate(
+            (Some(_), Some((one, value))) if tracker.nonzero_count() == 1 => Text::translate(
                 "commands.effect.clear.specific.success.single",
-                &[effect_name(e.id), self.target_name(lp, *one)],
+                &[Text::literal(value.to_string()), self.target_name(lp, one)],
             ),
-            (many, Some(e)) => Text::translate(
+            (Some(_), _) => Text::translate(
                 "commands.effect.clear.specific.success.multiple",
-                &texts(&[effect_name(e.id), Text::literal(many.len().to_string())]),
+                &texts(&[
+                    Text::literal(tracker.total.to_string()),
+                    Text::literal(tracker.nonzero_count().to_string()),
+                ]),
             ),
         };
         self.feedback(lp, message);
@@ -153,7 +225,7 @@ impl crate::game::ServerGame<'_> {
                 }
                 _ => None,
             };
-            tracker.track(t, changed.transpose()?.unwrap_or(false));
+            tracker.track(t, i32::from(changed.transpose()?.unwrap_or(false)));
         }
         let (name, curse) = self.stations().enchantments.full_name(id, level);
         let style = Style {
@@ -161,20 +233,22 @@ impl crate::game::ServerGame<'_> {
             ..Style::default()
         };
         let full = Text::styled(name, style);
-        let message = match tracker.changed.as_slice() {
-            [] => return Err(err("commands.enchant.failed", &[])),
-            [one] => {
+        if tracker.total == 0 {
+            return Err(err("commands.enchant.failed", &[]));
+        }
+        let message = match tracker.only_nonzero() {
+            Some((one, _)) if tracker.nonzero_count() == 1 => {
                 let target = if one.is_player() {
-                    self.target_name(lp, *one)
+                    self.target_name(lp, one)
                 } else {
-                    self.in_target_level(lp, *one, |g, lp| g.target_name(lp, *one))
-                        .unwrap_or_else(|| self.target_name(lp, *one))
+                    self.in_target_level(lp, one, |g, lp| g.target_name(lp, one))
+                        .unwrap_or_else(|| self.target_name(lp, one))
                 };
                 Text::translate("commands.enchant.success.single", &[full, target])
             }
-            many => Text::translate(
+            _ => Text::translate(
                 "commands.enchant.success.multiple",
-                &texts(&[full, Text::literal(many.len().to_string())]),
+                &texts(&[full, Text::literal(tracker.nonzero_count().to_string())]),
             ),
         };
         self.feedback(lp, message);
@@ -258,13 +332,18 @@ impl crate::game::ServerGame<'_> {
         Ok(true)
     }
 
-    /// `EffectCommands.giveEffect`.
+    /// `EffectCommands.giveEffect` (26.4): every effect of the
+    /// resource-or-tag is tried on every target, each success counting
+    /// toward that target's tracked value.
     pub(in crate::game::server_side) fn cmd_effect_give(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
         ctx: &Context,
     ) -> R<i32> {
-        let effect = Self::effect_arg(ctx)?;
+        let effects = self.effect_args(ctx)?;
+        if effects.is_empty() {
+            return Err(err("commands.effect.no_effects", &[]));
+        }
         let seconds = if ctx.has("infinite") {
             Some(-1)
         } else {
@@ -272,14 +351,6 @@ impl crate::game::ServerGame<'_> {
         };
         let amplifier = Self::int(ctx, "amplifier").unwrap_or(0);
         let particles = !matches!(ctx.get("hideParticles"), Some(Arg::Bool(true)));
-        // computeDurationInTicks
-        let duration = match seconds {
-            Some(s) if effect.instant => s,
-            Some(-1) => -1,
-            Some(s) => s * 20,
-            None if effect.instant => 1,
-            None => 600,
-        };
         let source = self.source_entity(lp).and_then(|t| {
             let id = match t {
                 Target::Player => self.own_entity_id(lp) as u32,
@@ -289,42 +360,69 @@ impl crate::game::ServerGame<'_> {
         });
         let mut tracker = Tracker::default();
         for t in self.living_targets(lp, ctx)? {
-            let changed = match t {
-                Target::Player | Target::Guest(_) => {
-                    // `new MobEffectInstance(effect, duration, amplifier, false, particles)`.
-                    let instance = EffectInstance::new(effect.id, duration, amplifier)
-                        .with_flags(false, particles);
-                    self.for_player(lp, t, |g, lp| {
-                        g.add_player_effect_from(lp, instance, source)
-                    })
-                    .unwrap_or(false)
+            let mut applied = 0;
+            for effect in &effects {
+                // computeDurationInTicks
+                let duration = match seconds {
+                    Some(s) if effect.instant => s,
+                    Some(-1) => -1,
+                    Some(s) => s * 20,
+                    None if effect.instant => 1,
+                    None => 600,
+                };
+                // `new MobEffectInstance(effect, duration, amplifier, false, particles)`.
+                let instance = EffectInstance::new(effect.id, duration, amplifier)
+                    .with_flags(false, particles);
+                let changed = match t {
+                    Target::Player | Target::Guest(_) => self
+                        .for_player(lp, t, |g, lp| {
+                            g.add_player_effect_from(lp, instance, source)
+                        })
+                        .unwrap_or(false),
+                    Target::Mob(id) => self.add_mob_effect(lp, id, instance, source),
+                    _ => false,
+                };
+                if changed {
+                    applied += 1;
                 }
-                Target::Mob(id) => {
-                    // `new MobEffectInstance(effect, duration, amplifier, false, particles)`.
-                    let instance = EffectInstance::new(effect.id, duration, amplifier)
-                        .with_flags(false, particles);
-                    self.add_mob_effect(lp, id, instance, source)
-                }
-                _ => continue,
-            };
-            tracker.track(t, changed);
+            }
+            tracker.track(t, applied);
         }
-        let message = match tracker.changed.as_slice() {
-            [] => return Err(err("commands.effect.give.failed", &[])),
-            [one] => Text::translate(
+        if tracker.total == 0 {
+            // `ERROR_DISPATCH_GIVE` over every tracked target, with the
+            // requested effect count as its argument.
+            let requested = effects.len();
+            return Err(CommandError::new(if tracker.tracked.len() == 1 {
+                Text::translate(
+                    "commands.effect.give.failed.single",
+                    &[
+                        Text::literal(requested.to_string()),
+                        self.target_name(lp, tracker.tracked[0].0),
+                    ],
+                )
+            } else {
+                Text::translate(
+                    "commands.effect.give.failed.multiple",
+                    &texts(&[
+                        Text::literal(requested.to_string()),
+                        Text::literal(tracker.tracked.len().to_string()),
+                    ]),
+                )
+            }));
+        }
+        // The success messages report effect counts now (26.4): the total
+        // applied, and the one (single) or number of (multiple) targets
+        // that received any.
+        let message = match tracker.only_nonzero() {
+            Some((one, value)) if tracker.nonzero_count() == 1 => Text::translate(
                 "commands.effect.give.success.single",
-                &[
-                    effect_name(effect.id),
-                    self.target_name(lp, *one),
-                    Text::literal((duration / 20).to_string()),
-                ],
+                &[Text::literal(value.to_string()), self.target_name(lp, one)],
             ),
-            many => Text::translate(
+            _ => Text::translate(
                 "commands.effect.give.success.multiple",
                 &texts(&[
-                    effect_name(effect.id),
-                    Text::literal(many.len().to_string()),
-                    Text::literal((duration / 20).to_string()),
+                    Text::literal(tracker.total.to_string()),
+                    Text::literal(tracker.nonzero_count().to_string()),
                 ]),
             ),
         };

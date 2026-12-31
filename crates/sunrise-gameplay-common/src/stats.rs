@@ -273,7 +273,7 @@ impl Stats {
             .collect();
         serde_json::json!({
             "stats": stats,
-            "DataVersion": sunrise_world::DATA_VERSION,
+            "DataVersion": sunrise_world::WORLD_DATA_VERSION,
         })
     }
     /// Counts the phantom spawner's timer down one tick and returns what is left.
@@ -375,7 +375,7 @@ mod tests {
                 "minecraft:custom":{{"jump":18}},"mined":42,
                 "bad:type":{{"minecraft:stone":30}}
             }}}}"#,
-            sunrise_world::DATA_VERSION,
+            sunrise_world::WORLD_DATA_VERSION,
         );
         let values = Stats::decode_snapshot(&json, |registry, id| {
             id.namespace() == "minecraft"
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn a_loaded_unqualified_key_round_trips_through_a_snapshot() {
         let mut stats = Stats::from_json(&serde_json::json!({
-            "DataVersion": sunrise_world::DATA_VERSION,
+            "DataVersion": sunrise_world::WORLD_DATA_VERSION,
             "stats": {"custom": {"jump": 7}}
         }));
         assert_eq!(stats.get("custom", "minecraft:jump"), 7);
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn snapshot_distinguishes_an_empty_map_from_no_result() {
-        let current = sunrise_world::DATA_VERSION;
+        let current = sunrise_world::WORLD_DATA_VERSION;
         let read = |text: &str| Stats::decode_snapshot(text, |_, _| false);
         assert_eq!(
             read(&format!(r#"{{"DataVersion":{current}}}"#)),

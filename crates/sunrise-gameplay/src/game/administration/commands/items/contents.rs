@@ -92,8 +92,10 @@ impl crate::game::ServerGame<'_> {
         sunrise_items::bundle::Contents::from_items(self.common.res.items(), rest)
             .is_some_and(|contents| contents.room_for(self.common.res.items(), item) >= item.count)
     }
-    /// ComponentSlotCollection.modifySlots: visit occupied slots only, then
-    /// commit the component through the same live parent slot.
+    /// ComponentSlotCollection.modifySlots: SimpleMutableContainer visits
+    /// every slot in the list (empty placeholders included) and the 26.4
+    /// TrackingSlotSelector accepts them all, so an empty slot the modifier
+    /// leaves empty still counts as set; commit through the live parent slot.
     pub(in crate::game::server_side) fn modify_contents(
         &mut self,
         lp: &mut crate::game::server_side::ServerTurn,
@@ -113,12 +115,12 @@ impl crate::game::ServerGame<'_> {
         let mut slots = component.items(self.res.items(), &stack);
         let mut changed = 0;
         for i in 0..slots.len() {
-            if !self.select_contents_item(lp, candidate, selected, slots[i].as_ref(), true) {
+            if !self.select_contents_item(lp, candidate, selected, slots[i].as_ref(), false) {
                 continue;
             }
-            let Some(current) = slots[i].clone() else {
-                continue;
-            };
+            let current = slots[i]
+                .clone()
+                .unwrap_or_else(|| ItemStack::new("minecraft:air", 0));
             let next =
                 modifier(self, lp, current).filter(|s| s.count > 0 && &*s.item != "minecraft:air");
             if self.contents_accepts(component, &slots, i, next.as_ref()) {

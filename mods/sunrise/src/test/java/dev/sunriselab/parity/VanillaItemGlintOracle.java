@@ -189,7 +189,7 @@ public final class VanillaItemGlintOracle {
         private static final net.minecraft.server.ServerScoreboard SCOREBOARD = new net.minecraft.server.ServerScoreboard(null);
 
         StubLevel() {
-            super(null, null, null, null, null, null, false, 0L, List.of(), false);
+            super(null, null, null, null, null, null, List.of(), false);
         }
 
         @Override

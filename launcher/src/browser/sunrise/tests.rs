@@ -712,3 +712,21 @@ fn a_project_is_starred_on_the_repository_its_source_is_in() {
         assert_eq!(repo(source), None, "{source:?}");
     }
 }
+
+#[test]
+fn older_registry_packs_remain_selectable_with_a_warning() {
+    use super::super::{pick, Support};
+    let index = sample();
+    let mut p = index.project("coords_hud").unwrap().clone();
+    p.versions[0].game = "26.3".into();
+    for kind in [index::Kind::ResourcePack, index::Kind::DataPack] {
+        p.kind = kind;
+        let project = project_of(&p).unwrap();
+        assert!(matches!(project.support(), Support::Partial(_)));
+        let versions = [version_of(&index, &p, &p.versions[0])];
+        assert_eq!(
+            pick(project.kind, &versions, false).unwrap().game_versions,
+            ["26.3"]
+        );
+    }
+}

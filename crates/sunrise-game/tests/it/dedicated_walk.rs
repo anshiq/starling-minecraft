@@ -67,15 +67,23 @@ pub(crate) fn configure(port: u16, name: &str) -> sunrise_protocol::Result<Conne
         })
         .encode(),
     )?;
-    loop {
+    let mut threshold = None;
+    let p = loop {
         let (id, payload) = c.recv()?;
         match login::Clientbound::decode(id, &payload)? {
-            login::Clientbound::Compression(p) => c.set_compression(p.threshold),
-            login::Clientbound::LoginFinished(_) => break,
+            login::Clientbound::SetupCompression(t) => threshold = Some(t.threshold),
+            login::Clientbound::LoginFinished(p) => break p,
             other => return Err(sunrise_protocol::Error::new(format!("{other:?}"))),
         }
-    }
-    c.send(&login::Serverbound::LoginAcknowledged(Empty).encode())?;
+    };
+    // LoginFinished's options turn compression on around the acknowledgement.
+    sunrise_protocol::login_client::apply_connection_options(
+        &mut c,
+        p.options,
+        threshold,
+        None,
+        &login::Serverbound::LoginAcknowledged(Empty).encode(),
+    )?;
     c.send(&cfg::Serverbound::ClientInformation(ClientInformation::new(3)).encode())?;
     loop {
         let (id, payload) = c.recv()?;

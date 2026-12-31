@@ -39,6 +39,13 @@ pub trait NativeLevelRefsCommonGameExt1<'__sg>: crate::game::SideGame<'__sg> {
         pos: [i32; 3],
     ) -> Option<u16> {
         let world = self.native_level_read_world(lp, level)?;
+        // A 26.4 server's columns hold a biome per block, zoomed already: the block's own.
+        if let Some(chunk) = world.chunks.get(&(pos[0] >> 4, pos[2] >> 4))
+            && chunk.block_biomes()
+        {
+            let y = pos[1].clamp(world.shape.min_y, world.shape.max_y() - 1);
+            return Some(chunk.biome(pos[0], y, pos[2]));
+        }
         let [qx, qy, qz] = self
             .native_level_biome_zoom(lp, level)?
             .quart_at_block(block_pos(pos));

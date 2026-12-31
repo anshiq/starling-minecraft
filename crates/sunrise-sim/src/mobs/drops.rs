@@ -41,6 +41,7 @@ pub fn is_monster(s: Species) -> bool {
             | S::Creeper
             | S::Drowned
             | S::ElderGuardian
+            | S::Frostbite
             | S::Enderman
             | S::Endermite
             | S::Evoker
@@ -147,7 +148,7 @@ fn zombie_family(s: Species) -> bool {
     use Species as S;
     matches!(
         s,
-        S::Zombie | S::Husk | S::Drowned | S::ZombieVillager | S::ZombifiedPiglin
+        S::Zombie | S::Husk | S::Drowned | S::Frostbite | S::ZombieVillager | S::ZombifiedPiglin
     )
 }
 fn is_raider(s: Species) -> bool {
@@ -312,6 +313,10 @@ pub struct EquipmentChoice<'a> {
     pub chance: f32,
 }
 /// `LivingEntity.die` after the loot rolls: `out` holds the prelude's and the tables' drops. `Mob.dropCustomDeathLoot` (each slot's chance, roll and clear, in order) runs when a table rolled, then the species' extra item drops. Experience is independent of loot (`experience_reward`).
+/// `ItemStack.isBroken`: damageable (`max` over 0) with its damage at the max.
+fn is_broken(max: i32, stack: &ItemStack) -> bool {
+    max > 0 && i64::from(stack.damage) >= i64::from(max)
+}
 pub fn finish_death(
     m: &mut Mob,
     synced: &mut MobSyncedWork,
@@ -358,7 +363,12 @@ pub fn finish_death(
                 let damage = max - m.random.next_int_bound(1 + inner).unwrap_or(0);
                 stack.damage = damage.max(0) as u32;
             }
-            out.push(Drop::Item(stack));
+            // `ItemStack.isBroken` as `Entity.spawnAtLocation` checks it since 26.4: a
+            // damageable stack whose damage reached its max spawns nothing (the slot is
+            // still cleared, as vanilla clears it after the null return).
+            if !is_broken(max, &stack) {
+                out.push(Drop::Item(stack));
+            }
             clear_slot(m, slot);
         }
         // Enderman.dropCustomDeathLoot: after Monster's, the carried block.
@@ -391,6 +401,7 @@ pub fn finish_death(
         }
         if let Some(stack) = slot_item(m, "mainhand")
             && !equipment.prevents_drop(&stack)
+            && !is_broken(equipment.max_damage(&stack), &stack)
         {
             out.push(Drop::Item(stack));
             clear_slot(m, "mainhand");

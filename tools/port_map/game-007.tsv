@@ -18,7 +18,7 @@ SteppedInterpolationHandler.InterpolationData.addRotation	skip:other		same: no c
 SteppedInterpolationHandler.InterpolationData.addStep	port	crates/sunrise-world/src/stepped_interpolation.rs::add_step
 SteppedInterpolationHandler.InterpolationData.addSteps	port	crates/sunrise-world/src/stepped_interpolation.rs::add_steps
 SteppedInterpolationHandler.InterpolationData.getInterpolationTicks	inline	crates/sunrise-world/src/stepped_interpolation.rs::add_steps	the sum of the steps' ticks
-SteppedInterpolationHandler.InterpolationData.getNewPositionAndRotation	port	crates/sunrise-world/src/stepped_interpolation.rs::new_position
+SteppedInterpolationHandler.InterpolationData.getNewPositionAndRotation	port	crates/sunrise-world/src/stepped_interpolation.rs::SteppedInterpolation::advance
 SteppedInterpolationTracker.addStep	missing		minor: a LAN host never builds stepped paths; lan/entity.rs always sends a linear position, so guests interpolate each move over the update interval instead of replaying the host's step timing
 SteppedInterpolationTracker.updateTracking	missing		minor: same, the host keeps no tracked steps
 SteppedInterpolationTracker.getPositionPath	missing		minor: same, only PositionPath::Linear is sent

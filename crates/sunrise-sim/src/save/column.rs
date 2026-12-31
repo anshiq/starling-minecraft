@@ -385,7 +385,15 @@ pub(super) fn encode_full(
                 Tag::LongArray(data.iter().map(|&w| w as i64).collect()),
             ));
         }
-        let biome_packed = section.biomes.pack();
+        let biome_packed =
+            if section.biomes.strategy().entries() == 64 && section.biomes.uniform().is_none() {
+                // A custom generator can still supply quart cells. A mixed 26.4
+                // palette must contain an index for every block in the section.
+                let values: [u32; 4096] = std::array::from_fn(|i| section.biome_at_block(i));
+                PalettedContainer::from_values(crate::chunk::BLOCK_BIOME_STRATEGY, &values).pack()
+            } else {
+                section.biomes.pack()
+            };
         let mut biome_tag = vec![(
             "palette",
             Tag::List(
@@ -564,7 +572,7 @@ pub(super) fn encode_full(
         ("xPos", Tag::Int(chunk.x)),
         ("zPos", Tag::Int(chunk.z)),
         ("yPos", Tag::Int(shape.min_section())),
-        ("Status", string("minecraft:full")),
+        ("status", string("minecraft:full")),
         ("LastUpdate", Tag::Long(extras.map_or(0, |e| e.last_update))),
         ("isLightOn", Tag::Byte(i8::from(chunk.lit))),
         ("sections", Tag::List(sections)),
@@ -664,12 +672,15 @@ pub(super) fn encode_full(
     }
 }
 /// Root keys `encode_with` regenerates; everything else is kept as loaded.
-const GENERATED_KEYS: [&str; 14] = [
+const GENERATED_KEYS: [&str; 17] = [
     "DataVersion",
     "xPos",
     "zPos",
     "yPos",
     "Status",
+    "status",
+    "retrogen",
+    "below_zero_retrogen",
     "LastUpdate",
     "isLightOn",
     "sections",
@@ -680,6 +691,67 @@ const GENERATED_KEYS: [&str; 14] = [
     "entities",
     "CarvingMask",
 ];
+// Fix 5116 rewinds even completed chunks to noise_biomes. When the
+// only pending work is baking biomes, retain the target's blocks and
+// decoration. Other retrogen must still go through generation.
+fn biome_upgrade(tag: &Tag) -> Option<&Tag> {
+    let retro = tag.get("retrogen")?;
+    let Tag::List(stages) = retro.get("statuses_to_rerun")? else {
+        return None;
+    };
+    if matches!(stages.as_slice(), [stage] if ChunkStatus::from_nbt(stage).ok() == Some(ChunkStatus::Biomes))
+        && ChunkStatus::from_nbt(tag.get("status")?).ok() == Some(ChunkStatus::NoiseBiomes)
+    {
+        retro.get("target_status")
+    } else {
+        None
+    }
+}
+/// The chunk's status: 26.4's `status`, the target of a biome-only upgrade,
+/// or a save's older `Status`.
+fn chunk_status(tag: &Tag) -> Option<String> {
+    text(
+        biome_upgrade(tag)
+            .or_else(|| tag.get("status"))
+            .or_else(|| tag.get("Status")),
+    )
+}
+/// A section's biomes: 26.4's per-block `biomes` (DataVersion 5116 and later),
+/// an older save's quart cells, or a proto chunk's `noise_biomes`.
+fn section_biomes(section: &Tag, biomes: &Biomes, per_block: bool) -> Option<PalettedContainer> {
+    if let Some(b) = section.get("biomes") {
+        biome_palette(b, biomes, per_block)
+    } else {
+        biome_palette(section.get("noise_biomes")?, biomes, false)
+    }
+}
+fn biome_palette(b: &Tag, biomes: &Biomes, per_block: bool) -> Option<PalettedContainer> {
+    let Tag::List(names) = b.get("palette")? else {
+        return None;
+    };
+    let palette = names
+        .iter()
+        .map(|p| match p {
+            Tag::String(s) => u32::from(biomes.saved_id(&s.to_string_lossy())),
+            _ => 0,
+        })
+        .collect::<Vec<_>>();
+    let data = match b.get("data") {
+        Some(Tag::LongArray(data)) => Some(data.iter().map(|&w| w as u64).collect::<Vec<_>>()),
+        _ => None,
+    };
+    if per_block
+        && let Ok(container) = PalettedContainer::from_packed(
+            crate::chunk::BLOCK_BIOME_STRATEGY,
+            palette.clone(),
+            data.as_deref(),
+        )
+    {
+        return Some(container);
+    }
+    // Early 26.4 builds stamped quart palettes as 5136.
+    PalettedContainer::from_packed(BIOME_STRATEGY, palette, data.as_deref()).ok()
+}
 pub fn decode(root: &NamedTag, registry: &BlockRegistry, biomes: &Biomes) -> Option<Chunk> {
     decode_with(root, registry, biomes, None, ColumnLayout::VANILLA)
 }
@@ -700,7 +772,8 @@ pub fn decode_readonly_full(
     shape: LevelShape,
 ) -> std::result::Result<Option<Chunk>, String> {
     let tag = &root.tag;
-    let Some(status) = text(tag.get("Status")) else {
+    let block_biomes = number(tag.get("DataVersion")).is_some_and(|v| v >= 5116);
+    let Some(status) = chunk_status(tag) else {
         return Err("missing or non-string chunk Status".into());
     };
     if status != "minecraft:full" && status != "full" {
@@ -759,31 +832,8 @@ pub fn decode_readonly_full(
                     target.blocks = blocks;
                 }
             }
-            if let Some(b) = section.get("biomes")
-                && let Some(Tag::List(palette)) = b.get("palette")
-            {
-                let ids: Vec<u16> = palette
-                    .iter()
-                    .map(|p| match p {
-                        Tag::String(s) => biomes.saved_id(&s.to_string_lossy()),
-                        _ => 0,
-                    })
-                    .collect();
-                let data = match b.get("data") {
-                    Some(Tag::LongArray(data)) => {
-                        Some(data.iter().map(|&w| w as u64).collect::<Vec<_>>())
-                    }
-                    _ => None,
-                };
-                let palette: Vec<u32> = ids.iter().map(|&id| u32::from(id)).collect();
-                let target = Arc::make_mut(&mut chunk.sections[si]);
-                if let Ok(container) =
-                    PalettedContainer::from_packed(BIOME_STRATEGY, palette.clone(), data.as_deref())
-                {
-                    target.biomes = container;
-                } else if let Some(&first) = palette.first() {
-                    target.biomes = PalettedContainer::new(BIOME_STRATEGY, first);
-                }
+            if let Some(container) = section_biomes(section, biomes, block_biomes) {
+                Arc::make_mut(&mut chunk.sections[si]).biomes = container;
             }
         }
     }
@@ -799,7 +849,7 @@ pub fn decode_with(
     tables: Option<&SaveTables>,
     layout: ColumnLayout,
 ) -> Option<Chunk> {
-    if text(root.tag.get("Status")).is_some_and(|s| s != "minecraft:full" && s != "full") {
+    if chunk_status(&root.tag).is_some_and(|s| s != "minecraft:full" && s != "full") {
         return None;
     }
     decode_column(root, registry, biomes, tables, layout)
@@ -814,6 +864,7 @@ fn decode_column(
     layout: ColumnLayout,
 ) -> Option<Chunk> {
     let tag = &root.tag;
+    let block_biomes = number(tag.get("DataVersion")).is_some_and(|v| v >= 5116);
     let Tag::Int(x) = tag.get("xPos")? else {
         return None;
     };
@@ -865,31 +916,8 @@ fn decode_column(
                 target.blocks = blocks;
             }
         }
-        if let Some(b) = section.get("biomes")
-            && let Some(Tag::List(palette)) = b.get("palette")
-        {
-            let ids: Vec<u16> = palette
-                .iter()
-                .map(|p| match p {
-                    Tag::String(s) => biomes.saved_id(&s.to_string_lossy()),
-                    _ => 0,
-                })
-                .collect();
-            let data = match b.get("data") {
-                Some(Tag::LongArray(data)) => {
-                    Some(data.iter().map(|&w| w as u64).collect::<Vec<_>>())
-                }
-                _ => None,
-            };
-            let palette: Vec<u32> = ids.iter().map(|&id| u32::from(id)).collect();
-            let target = Arc::make_mut(&mut chunk.sections[si]);
-            if let Ok(container) =
-                PalettedContainer::from_packed(BIOME_STRATEGY, palette.clone(), data.as_deref())
-            {
-                target.biomes = container;
-            } else if let Some(&first) = palette.first() {
-                target.biomes = PalettedContainer::new(BIOME_STRATEGY, first);
-            }
+        if let Some(container) = section_biomes(section, biomes, block_biomes) {
+            Arc::make_mut(&mut chunk.sections[si]).biomes = container;
         }
     }
     let mut extras = ChunkExtras {
@@ -1005,6 +1033,36 @@ pub(super) fn encode_proto_with_attachments(
             block_entity_attachments: None,
         },
     );
+    if let Some(noise_biomes) = &proto.noise_biomes
+        && let Some(Tag::List(sections)) = root.tag.get_mut("sections")
+    {
+        for (index, section) in sections.iter_mut().enumerate() {
+            let Tag::Compound(section) = section else {
+                continue;
+            };
+            let Some(noise) = noise_biomes.get(index) else {
+                continue;
+            };
+            let packed = noise.pack();
+            let mut tag = vec![(
+                "palette",
+                Tag::List(
+                    packed
+                        .palette
+                        .iter()
+                        .map(|&b| string(&biomes.saved_name(b as u16)))
+                        .collect(),
+                ),
+            )];
+            if let Some(data) = &packed.data {
+                tag.push((
+                    "data",
+                    Tag::LongArray(data.iter().map(|&w| w as i64).collect()),
+                ));
+            }
+            section.insert("noise_biomes".into(), Tag::compound(tag));
+        }
+    }
     let status = if proto.decorated {
         ChunkStatus::Features
     } else {
@@ -1021,7 +1079,7 @@ pub(super) fn encode_proto_with_attachments(
         }
     }
     for (key, value) in [
-        ("Status", string(status.name())),
+        ("status", string(status.name())),
         ("isLightOn", Tag::Byte(0)),
         ("block_entities", Tag::List(proto.block_entities.clone())),
         ("entities", Tag::List(proto.entities.clone())),
@@ -1031,6 +1089,9 @@ pub(super) fn encode_proto_with_attachments(
         ),
     ] {
         put(&mut root.tag, key, value);
+    }
+    if let Some(retrogen) = &proto.retrogen {
+        put(&mut root.tag, "retrogen", retrogen.to_nbt());
     }
     root
 }
@@ -1044,12 +1105,36 @@ pub fn decode_proto(
     tables: Option<&SaveTables>,
     layout: ColumnLayout,
 ) -> Option<SavedProto> {
-    let status = ChunkStatus::parse(&text(root.tag.get("Status"))?).ok()?;
+    let status = ChunkStatus::parse(&chunk_status(&root.tag)?).ok()?;
     if !(ChunkStatus::Terrain..ChunkStatus::Full).contains(&status) {
         return None;
     }
     let mut column = decode_column(root, registry, biomes, tables, layout)?;
     column.block_entities.clear();
+    let noise_biomes = root.tag.get("sections").and_then(|tag| {
+        let Tag::List(sections) = tag else {
+            return None;
+        };
+        if !sections.iter().any(|s| s.get("noise_biomes").is_some()) {
+            return None;
+        }
+        let mut values = vec![PalettedContainer::new(BIOME_STRATEGY, 0); layout.sections()];
+        for section in sections {
+            let Some(y) = number(section.get("Y")) else {
+                continue;
+            };
+            let Some(si) = layout.section_index(y as i32 * 16) else {
+                continue;
+            };
+            if let Some(container) = section
+                .get("noise_biomes")
+                .and_then(|b| biome_palette(b, biomes, false))
+            {
+                values[si] = container;
+            }
+        }
+        Some(values)
+    });
     let base = number(root.tag.get("yPos")).map_or(column.min_y(), |y| y as i32 * 16);
     if let Some(Tag::List(sections)) = root.tag.get("PostProcessing") {
         for (si, marks) in sections.iter().enumerate() {
@@ -1077,6 +1162,12 @@ pub fn decode_proto(
         decorated: status >= ChunkStatus::Features,
         block_entities: list("block_entities"),
         entities: list("entities"),
+        noise_biomes,
+        retrogen: root
+            .tag
+            .get("retrogen")
+            .filter(|_| biome_upgrade(&root.tag).is_none())
+            .and_then(|tag| sunrise_world::retrogen::BelowZeroRetrogen::from_nbt(tag).ok()),
     })
 }
 

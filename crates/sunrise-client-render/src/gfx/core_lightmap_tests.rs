@@ -317,7 +317,7 @@ fn stores_the_nearest_byte(device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
     }
 }
 
-/// Vanilla's own `screenquad` and `lightmap` through the pack path draw vanilla's light texture
+/// Vanilla's own `screentriangle` and `lightmap` through the pack path draw vanilla's light texture
 /// exactly, all 256 texels, in two lighting states ([`vanilla_textures`]), row by sky level and
 /// column by block level. An adapter that does not store the nearest byte (RADV, NVIDIA) skips
 /// it, as its conversion, not the shader's math, moves some texels down a step; under
@@ -329,7 +329,7 @@ fn vanillas_lightmap_shaders_draw_vanillas_light_texture() {
     let _gpu = crate::gfx::test_gpu::lock();
     let root = crate::resource_source::ResourceSource::directory(resources());
     let shader = |name: &str| root.read_to_string(&format!("assets/minecraft/shaders/core/{name}"));
-    let (Ok(vertex), Ok(fragment)) = (shader("screenquad.vsh"), shader("lightmap.fsh")) else {
+    let (Ok(vertex), Ok(fragment)) = (shader("screentriangle.vsh"), shader("lightmap.fsh")) else {
         eprintln!(
             "skipped: no prepared resources at {}",
             resources().display()

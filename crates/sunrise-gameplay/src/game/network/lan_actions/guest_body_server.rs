@@ -550,6 +550,17 @@ impl crate::game::ServerGame<'_> {
             let Some(player) = lp.common.pl.player.as_mut() else {
                 return (Vec::new(), None);
             };
+            // A hurt another entity landed before this tick marked the
+            // velocity (Entity.markHurt) with the knockback it gave: in
+            // 26.4 every entity ticks (`EntityTickList.forEach`) before
+            // `ChunkMap.sendEntityChanges`, and the guest precedes the mob
+            // that hit it, so the packet carries that velocity as it stood,
+            // not decayed by this tick's travel below. Snapshot it here;
+            // a hurt this tick itself deals still goes out after travel.
+            let marked_before = player
+                .health
+                .sync_velocity_pending()
+                .then_some(player.velocity);
             player.fluids.boat = boat;
             player.leather_boots = leather_boots;
             let mut side = server_game_side!(lp; game);
@@ -772,10 +783,14 @@ impl crate::game::ServerGame<'_> {
             }
             // Landing damage from this travel reaches the tracker too.
             events.append(&mut player.events);
-            // A hurt since the last tick marked the velocity (Entity.markHurt):
-            // ServerEntity.sendChanges sends it as it is after this travel.
+            // ServerEntity.sendChanges sends a marked velocity: the snapshot
+            // from before this travel when the hurt predates the tick
+            // (`marked_before`), else the velocity as this travel left it.
             let marked = player.health.take_sync_velocity();
-            let velocity = marked.then_some(player.velocity);
+            let velocity = match marked_before {
+                Some(before) if marked => Some(before),
+                _ => marked.then_some(player.velocity),
+            };
             game.record_guest_motion_combat(lp, &events);
             (events, velocity)
         });

@@ -289,6 +289,9 @@ impl LivingFluidWorld for MotionWorld<'_, '_, '_> {
     fn can_float_while_ridden(&mut self) -> Result<bool> {
         Ok(false)
     }
+    fn swimming(&mut self) -> Result<bool> {
+        Ok(self.player.swimming)
+    }
 }
 impl PlayerMotion {
     /// `Entity.getFluidJumpThreshold`: 0.4, or 0 under eyes lower than that.

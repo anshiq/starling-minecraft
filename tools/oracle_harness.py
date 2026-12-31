@@ -161,6 +161,11 @@ def run_logged(command, build, name, timeout=900, outputs=(), **kwargs):
         # harness's own output. Only cargo's: its text is compiler output, never a program's (vanilla) data.
         if is_cargo(command):
             print(cargo_failure(path.read_text(errors='replace')), file=sys.stderr, flush=True)
+        if Path(str(command[0])).name == 'javac':
+            try:
+                base.print_javac_error_locations(path)
+            except Exception:  # best effort: the caller gets javac's own exit status
+                pass
         raise subprocess.CalledProcessError(result.returncode, result.args)
     for output in outputs:
         if output.is_symlink() or not output.is_file():
@@ -229,10 +234,10 @@ def compile_oracle(build, oracle_name, jars, libraries, java_major):
     return classes, dependencies, oracle
 
 
-def build_probe(build, example):
+def build_probe(build, example, timeout=3600):
     """Build the sunrise-client probe binary; returns the command that runs probe `example`."""
     run_logged(['cargo', 'build', '--locked', '-p', 'sunrise-client-lib', '--example', 'client_probe'],
-               build, 'compile-rust-' + example, env=dict(os.environ, CARGO_BUILD_JOBS='3'))
+               build, 'compile-rust-' + example, timeout=timeout, env=dict(os.environ, CARGO_BUILD_JOBS='3'))
     import json
     metadata = json.loads(subprocess.check_output(
         ['cargo', 'metadata', '--locked', '--no-deps', '--format-version', '1'], cwd=lab.ROOT))

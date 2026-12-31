@@ -279,7 +279,7 @@ fn put_tab(x: i32, y: i32, tab: &TabView, put: &mut impl FnMut(Call, [f32; 6])) 
     let mut pose = IDENTITY;
     if tab.anim > 0.0 {
         let squeeze = squeeze(tab.anim);
-        let (cx, cy) = ((x + 8) as f32, (y + 12) as f32);
+        let (cx, cy) = (x as f32 + 35.0 / 2.0, y as f32 + 27.0 / 2.0);
         pose = translate(scale(translate(pose, cx, cy), 1.0, squeeze), -cx, -cy);
     }
     let sprite = if tab.selected {
@@ -329,23 +329,10 @@ pub fn draw_grouped(s: &Screen) -> DrawnBook {
         },
         pose: IDENTITY,
     });
-    let search_start = out.len();
-    search_box(s, xo + 25, yo + 13, &mut |call, pose| {
-        out.push(Drawn { call, pose });
-    });
-    widgets.push(BookWidget {
-        range: search_start..out.len(),
-        bucket: WidgetBucket::Field,
-        explicit_key: "itemGroup.search".to_owned(),
-        message: BookWidgetMessage::Translate("itemGroup.search".to_owned()),
-        tooltip_key: None,
-        rect: [(xo + 25) as f32, (yo + 13) as f32, 81.0, 14.0],
-        hovered: s.hovered(xo + 25, yo + 13, 81, 14),
-        focused: s.search.focused,
-        active: true,
-        highlightable: true,
-    });
-    // updateTabs (`RecipeBookTabButton`s).
+    // RecipeBookComponent extracts its children (tab bar, search box, filter
+    // button, page) without the mouse while the overlay is open.
+    let mouse_active = s.overlay.is_none();
+    // updateTabs (`RecipeBookTabButton`s): the tab bar is the first child.
     let (tab_x, tab_y) = (xo - 30, yo + 3);
     for (n, tab) in s.tabs.iter().enumerate() {
         let (x, y) = (tab_x, tab_y + 27 * n as i32);
@@ -360,15 +347,32 @@ pub fn draw_grouped(s: &Screen) -> DrawnBook {
             message: BookWidgetMessage::None,
             tooltip_key: None,
             rect: [x as f32, y as f32, 35.0, 27.0],
-            hovered: s.hovered(x, y, 35, 27),
+            hovered: mouse_active && s.hovered(x, y, 35, 27),
             focused: false,
             active: true,
             highlightable: false,
         });
     }
+    let search_start = out.len();
+    let search_hover = mouse_active && s.hovered(xo + 25, yo + 13, 81, 14);
+    search_box(s, xo + 25, yo + 13, search_hover, &mut |call, pose| {
+        out.push(Drawn { call, pose });
+    });
+    widgets.push(BookWidget {
+        range: search_start..out.len(),
+        bucket: WidgetBucket::Field,
+        explicit_key: "itemGroup.search".to_owned(),
+        message: BookWidgetMessage::Translate("itemGroup.search".to_owned()),
+        tooltip_key: None,
+        rect: [(xo + 25) as f32, (yo + 13) as f32, 81.0, 14.0],
+        hovered: search_hover,
+        focused: s.search.focused,
+        active: true,
+        highlightable: true,
+    });
     // The craftable filter (`CycleButton<Boolean>`).
     let (fx, fy) = (xo + 110, yo + 12);
-    let hover = s.hovered(fx, fy, 26, 16);
+    let hover = mouse_active && s.hovered(fx, fy, 26, 16);
     let highlight = if hover { "_highlighted" } else { "" };
     let sprite = match s.filter_look {
         Some(look) => match (s.filtering, hover) {
@@ -462,6 +466,13 @@ pub fn draw_grouped(s: &Screen) -> DrawnBook {
             call: sprite_call(sprite, x, y, 25, 25),
             pose,
         });
+        let btn_hover = mouse_active && s.hovered(x, y, 25, 25);
+        if btn_hover {
+            out.push(Drawn {
+                call: sprite_call("recipe_book/slot_highlight_back", x, y, 25, 25),
+                pose,
+            });
+        }
         let stack = display_stack(&b.entries, s.index);
         let mut offset = 4;
         if many && same_result_display(&b.entries) {
@@ -485,7 +496,12 @@ pub fn draw_grouped(s: &Screen) -> DrawnBook {
             },
             pose,
         });
-        let btn_hover = s.hovered(x, y, 25, 25);
+        if btn_hover {
+            out.push(Drawn {
+                call: sprite_call("recipe_book/slot_highlight_front", x, y, 25, 25),
+                pose,
+            });
+        }
         let widget_idx = widgets.len();
         widgets.push(BookWidget {
             range: start..out.len(),
@@ -503,25 +519,26 @@ pub fn draw_grouped(s: &Screen) -> DrawnBook {
             hovered = Some((stack, many, widget_idx, i));
         }
     }
+    // The page's children draw the back button before the forward one.
     let arrows = [
-        (
-            s.pages > 1 && s.page + 1 < s.pages,
-            xo + 93,
-            "recipe_book/page_forward",
-            "gui.recipebook.next_page",
-        ),
         (
             s.pages > 1 && s.page > 0,
             xo + 38,
             "recipe_book/page_backward",
             "gui.recipebook.previous_page",
         ),
+        (
+            s.pages > 1 && s.page + 1 < s.pages,
+            xo + 93,
+            "recipe_book/page_forward",
+            "gui.recipebook.next_page",
+        ),
     ];
     for (visible, x, sprite, key) in arrows {
         if !visible {
             continue;
         }
-        let hover = s.hovered(x, yo + 137, 12, 17);
+        let hover = mouse_active && s.hovered(x, yo + 137, 12, 17);
         let id = if hover {
             format!("{sprite}_highlighted")
         } else {
@@ -585,17 +602,17 @@ pub fn draw_grouped(s: &Screen) -> DrawnBook {
     }
 }
 
-/// `GhostSlots.extractRenderState` for a container whose corner is `(left, top)`.
+/// `GhostSlots.extractRenderState` for a container whose corner is `(left, top)`:
+/// the offset is added to the slot coordinates, with no pose translation.
 pub fn ghost(index: usize, left: i32, top: i32, big: bool, ghosts: &[GhostView]) -> Vec<Drawn> {
     let mut out = Vec::new();
     let mut put = |call: Call, pose: [f32; 6]| out.push(Drawn { call, pose });
-    let pose = translate(IDENTITY, left as f32, top as f32);
     for g in ghosts.iter().filter(|g| !g.items.is_empty()) {
-        let (x, y) = (g.x, g.y);
+        let (x, y) = (g.x.saturating_add(left), g.y.saturating_add(top));
         if g.result && big {
-            put(fill(x - 4, y - 4, x + 20, y + 20, 822_018_048), pose);
+            put(fill(x - 4, y - 4, x + 20, y + 20, 822_018_048), IDENTITY);
         } else {
-            put(fill(x, y, x + 16, y + 16, 822_018_048), pose);
+            put(fill(x, y, x + 16, y + 16, 822_018_048), IDENTITY);
         }
         let stack = g.items[index % g.items.len()].clone();
         put(
@@ -605,9 +622,9 @@ pub fn ghost(index: usize, left: i32, top: i32, big: bool, ghosts: &[GhostView])
                 x,
                 y,
             },
-            pose,
+            IDENTITY,
         );
-        put(fill(x, y, x + 16, y + 16, 822_083_583), pose);
+        put(fill(x, y, x + 16, y + 16, 822_083_583), IDENTITY);
         if g.result {
             put(
                 Call::Item {
@@ -616,7 +633,7 @@ pub fn ghost(index: usize, left: i32, top: i32, big: bool, ghosts: &[GhostView])
                     x,
                     y,
                 },
-                pose,
+                IDENTITY,
             );
         }
     }
@@ -697,10 +714,10 @@ fn same_result_display(entries: &[Vec<ItemStack>]) -> bool {
 }
 
 /// `EditBox.extractWidgetRenderState` for the recipe book's search box.
-fn search_box(s: &Screen, x: i32, y: i32, put: &mut impl FnMut(Call, [f32; 6])) {
+fn search_box(s: &Screen, x: i32, y: i32, hovered: bool, put: &mut impl FnMut(Call, [f32; 6])) {
     let b = s.search;
     let (w, h) = (81, 9 + 5);
-    let sprite = if b.focused {
+    let sprite = if b.focused || hovered {
         "widget/text_field_highlighted"
     } else {
         "widget/text_field"
@@ -1094,12 +1111,6 @@ mod tab_column_tests {
             keys,
             vec![
                 (
-                    "itemGroup.search",
-                    WidgetBucket::Field,
-                    [79.0, 50.0, 81.0, 14.0],
-                    &super::BookWidgetMessage::Translate("itemGroup.search".into()),
-                ),
-                (
                     "recipe_book/tab:minecraft:compass",
                     WidgetBucket::Button,
                     [24.0, 40.0, 35.0, 27.0],
@@ -1110,6 +1121,12 @@ mod tab_column_tests {
                     WidgetBucket::Button,
                     [24.0, 67.0, 35.0, 27.0],
                     &super::BookWidgetMessage::None,
+                ),
+                (
+                    "itemGroup.search",
+                    WidgetBucket::Field,
+                    [79.0, 50.0, 81.0, 14.0],
+                    &super::BookWidgetMessage::Translate("itemGroup.search".into()),
                 ),
                 (
                     "recipe_book/filter",

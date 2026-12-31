@@ -749,7 +749,7 @@ impl HealthHud {
     ) -> bool {
         let current = ceil(health);
         let time = i64::from(tick);
-        let blink = self.health_blink_time > time && (self.health_blink_time - time) / 3 % 2 == 1;
+        let blink = self.heart_blink(tick);
         if current < self.last_health && damage_cooldown {
             self.last_health_time = millis;
             self.health_blink_time = time + 20;
@@ -764,6 +764,21 @@ impl HealthHud {
         self.last_health = current;
         self.random.set_seed(i64::from(tick.wrapping_mul(312_871)));
         blink
+    }
+
+    /// Whether the hearts blink at `tick` (`Hud.extractPlayerHealth`'s `blink`).
+    pub fn heart_blink(&self, tick: i32) -> bool {
+        let tick = i64::from(tick);
+        self.health_blink_time > tick && (self.health_blink_time - tick) / 3 % 2 == 1
+    }
+
+    /// `Hud.extractPlayerHealth` on the state as it stands, without `Hud.tickPlayerHealth`'s
+    /// bookkeeping: 26.4 folds `displayHealth` into the max health, so a caller that presets
+    /// the tick state extracts with exactly that state. Returns the hearts' blink.
+    pub fn extract_health(&mut self, health: f32, tick: i32) -> bool {
+        self.last_health = ceil(health);
+        self.random.set_seed(i64::from(tick.wrapping_mul(312_871)));
+        self.heart_blink(tick)
     }
 
     /// `Hud.extractHearts`: append the heart sprites after bookkeeping and the kind hook.

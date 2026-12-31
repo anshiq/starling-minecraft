@@ -41,6 +41,8 @@ DELIVERY_ORACLE = {'26.3': {
     'target-delivery-allay-pocket': (['Allay has the following entity data: []'], [[True, 0]]),
     'target-delivery-allay-liked': (['Allay has the following entity data: {value: [I; -1608632253, -450807400, -1786055591, -2146546415]}'], [[True, 1]]),
 }}
+# 26.4 delivers the same way.
+DELIVERY_ORACLE['26.4'] = DELIVERY_ORACLE['26.3']
 
 
 def allay_pickup_cooldown(full=False):

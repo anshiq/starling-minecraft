@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     chunk::BlockEntityInfo,
-    item::Component,
+    item::{Component, component},
     packets::{recipes::RecipeBookSeenRecipe, round_trip},
     text::literal,
 };
@@ -108,10 +108,30 @@ fn vec_delta_quantizes_the_base_like_math_round() {
 #[test]
 fn merchant_cost_predicate_is_a_typed_list_without_patch_counts() {
     // ItemCost.STREAM_CODEC: item=7, count=1, one typed component,
-    // potion_contents=53, potion present (water=0), no color/effects/name.
+    // potion_contents=54, potion present (water=0), no color/effects/name.
     // Result: count=1, item=8, empty component patch. Secondary cost:
     // item=9, count=2, empty predicate, followed by the offer fields.
-    let mut bytes = vec![1, 7, 1, 1, 53, 1, 0, 0, 0, 0, 1, 8, 0, 0, 1, 9, 2, 0, 0];
+    let mut bytes = vec![
+        1,
+        7,
+        1,
+        1,
+        component::POTION_CONTENTS as u8,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        8,
+        0,
+        0,
+        1,
+        9,
+        2,
+        0,
+        0,
+    ];
     bytes.extend_from_slice(&[0; 4]); // uses
     bytes.extend_from_slice(&2i32.to_be_bytes()); // max uses
     bytes.extend_from_slice(&[0; 16]); // xp, special price, multiplier, demand
@@ -121,7 +141,7 @@ fn merchant_cost_predicate_is_a_typed_list_without_patch_counts() {
     assert_eq!(
         offers[0].cost_a.components,
         vec![(
-            53,
+            component::POTION_CONTENTS,
             Component::Potion {
                 potion: Some(0),
                 color: None,
@@ -302,10 +322,8 @@ fn spawn() -> SpawnInfo {
     SpawnInfo {
         dimension_type: 0,
         dimension: "minecraft:overworld".into(),
-        seed: -123,
         game_type: 0,
         previous_game_type: None,
-        debug: false,
         flat: false,
         last_death: Some(GlobalPos {
             dimension: "minecraft:the_nether".into(),
@@ -326,7 +344,7 @@ fn tracked_waypoint_bytes() {
         color: Some(0xFFFF_5555_u32 as i32),
         target: WaypointTarget::Block([1, -2, 300]),
     });
-    let mut expected = vec![141, 1, 0, 1];
+    let mut expected = vec![142, 1, 0, 1];
     expected.extend(1..=16u8);
     expected.push(17);
     expected.extend(b"minecraft:default");
@@ -334,7 +352,7 @@ fn tracked_waypoint_bytes() {
         1, 0xFF, 0x55, 0x55, 1, 1, 0xFE, 0xFF, 0xFF, 0xFF, 0x0F, 0xAC, 0x02,
     ]);
     assert_eq!(track.encode(), expected);
-    assert_eq!(Clientbound::decode(141, &expected[2..]).unwrap(), track);
+    assert_eq!(Clientbound::decode(142, &expected[2..]).unwrap(), track);
     for target in [
         WaypointTarget::Empty,
         WaypointTarget::Chunk([-3, 4]),
@@ -348,7 +366,7 @@ fn tracked_waypoint_bytes() {
             target,
         });
         let bytes = packet.encode();
-        assert_eq!(Clientbound::decode(141, &bytes[2..]).unwrap(), packet);
+        assert_eq!(Clientbound::decode(142, &bytes[2..]).unwrap(), packet);
     }
     // `Identifier.STREAM_CODEC` refuses a style that is no identifier (#6064): the packet is
     // refused at decode, so a reader never sees an unchecked style.
@@ -357,10 +375,10 @@ fn tracked_waypoint_bytes() {
     bad.push(10);
     bad.extend(b"Bad Style!");
     bad.extend([0, 0]);
-    assert!(Clientbound::decode(141, &bad).is_err());
+    assert!(Clientbound::decode(142, &bad).is_err());
     let mut good = bad.clone();
     good[19..29].copy_from_slice(b"mod:flag_1");
-    assert!(Clientbound::decode(141, &good).is_ok());
+    assert!(Clientbound::decode(142, &good).is_ok());
 }
 
 #[test]
@@ -462,9 +480,10 @@ fn clientbound_round_trips() {
         }),
         Clientbound::EntityPositionSync(EntityPositionSync {
             id: 1,
-            path: PositionPath::Stepped(vec![([1.0, 2.0, 3.0], 0), ([1.5, 2.0, 3.0], 2)]),
+            path: PositionPath::Stepped(vec![([1.0, 2.0, 3.0], 0), ([1.5, 2.0, 3.0], 2)], true),
             yaw: 1.0,
             pitch: 2.0,
+            head_yaw: 1.0,
             on_ground: true,
         }),
         Clientbound::ChunksBiomes(ChunksBiomes {
@@ -528,7 +547,10 @@ fn clientbound_round_trips() {
         })),
         Clientbound::MoveEntityPosRot(MoveEntityPosRot(MoveEntity {
             id: 3,
-            delta: Some(VecDelta::Stepped(vec![([1, 2, 3], 1), ([0, 0, 1], 2)])),
+            delta: Some(VecDelta::Stepped(
+                vec![([1, 2, 3], 1), ([0, 0, 1], 2)],
+                true,
+            )),
             rotation: Some((10, -10)),
             on_ground: false,
         })),
@@ -647,16 +669,14 @@ fn clientbound_round_trips() {
             center: [1.0, 2.0, 3.0],
             radius: 4.0,
             block_count: 12,
-            knockback: Some([0.5, 0.1, 0.0]),
-            particle: Particle { id: 29, data: None },
-            sound: (-1, Some(("minecraft:entity.generic.explode".into(), None))),
+            particle: Some(Particle { id: 29, data: None }),
+            sound: Some((-1, Some(("minecraft:entity.generic.explode".into(), None)))),
             block_particles: vec![ExplosionParticle {
                 particle: Particle { id: 69, data: None },
                 scaling: 0.5,
                 speed: 1.0,
                 weight: 1,
             }],
-            play_sound: true,
         }),
         Clientbound::ProjectilePower(ProjectilePower { id: 4, power: 0.1 }),
         Clientbound::SetEquipment(SetEquipment {
@@ -1008,6 +1028,23 @@ fn change_game_mode_uses_the_game_type_varint() {
 }
 
 #[test]
+fn stepped_moves_put_the_immediate_flag_before_the_delta_steps() {
+    let body = [7, 3, 1, 2, 0, 4, 0xff, 0xfe, 0, 6];
+    let packet =
+        Clientbound::decode(crate::ids::play::clientbound::MOVE_ENTITY_POS, &body).unwrap();
+    assert_eq!(
+        packet,
+        Clientbound::MoveEntityPos(MoveEntityPos(MoveEntity {
+            id: 7,
+            delta: Some(VecDelta::Stepped(vec![([4, -2, 6], 2)], true)),
+            rotation: None,
+            on_ground: true,
+        }))
+    );
+    assert_eq!(packet.encode()[1..], body);
+}
+
+#[test]
 fn move_entity_deltas_decode_like_vec_delta_codec() {
     let base = [10.0, 64.0, -3.5];
     assert_eq!(
@@ -1020,7 +1057,7 @@ fn move_entity_deltas_decode_like_vec_delta_codec() {
         [0.123_456_789, 1.0, 2.0]
     );
     assert_eq!(
-        VecDelta::Stepped(vec![([4096, 0, 0], 1), ([4096, 0, 0], 2)]).end(base),
+        VecDelta::Stepped(vec![([4096, 0, 0], 1), ([4096, 0, 0], 2)], true).end(base),
         [12.0, 64.0, -3.5]
     );
 }
@@ -1126,7 +1163,7 @@ fn chunks_biomes_wire_and_biomes() {
         ),
     ];
     let data = ChunkBiomeData::from_biomes([4, 4], &sections);
-    assert_eq!(data.biomes(2, 6).unwrap(), sections);
+    assert_eq!(data.noise_biomes(2, 6).unwrap(), sections);
 }
 
 /// ClientboundSetCameraPacket: one VarInt, the camera entity's id.
@@ -1182,16 +1219,16 @@ fn update_attributes_encode_like_vanilla() {
         }],
     });
     let body = p.encode();
-    // The packet id (134) is a two-byte VarInt.
-    let mut expected = vec![134, 1, 5, 1, 1];
+    // The packet id (135) is a two-byte VarInt.
+    let mut expected = vec![135, 1, 5, 1, 1];
     expected.extend(0.0f64.to_be_bytes());
     expected.extend([1, 22]);
     expected.extend(b"minecraft:armor.helmet");
     expected.extend(3.0f64.to_be_bytes());
     expected.push(0);
     assert_eq!(body, expected);
-    assert_eq!(crate::ids::play::clientbound::UPDATE_ATTRIBUTES, 134);
-    assert_eq!(Clientbound::decode(134, &body[2..]).unwrap(), p);
+    assert_eq!(crate::ids::play::clientbound::UPDATE_ATTRIBUTES, 135);
+    assert_eq!(Clientbound::decode(135, &body[2..]).unwrap(), p);
 }
 
 #[test]
@@ -1312,9 +1349,9 @@ fn boss_event_round_trips() {
         },
     });
     let body = add.encode();
-    // Packet id 9, then the uuid, operation 0, and the property byte
+    // Packet id 10, then the uuid, operation 0, and the property byte
     // (darken 1, fog 4).
-    assert_eq!(body[0], 9);
+    assert_eq!(body[0], 10);
     assert_eq!(*body.last().unwrap(), 5);
     round_trip(add, Clientbound::encode, Clientbound::decode);
     round_trip(

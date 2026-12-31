@@ -156,6 +156,45 @@ pub trait CommandRegistriesGameExt1<'__sg>: crate::game::SideGame<'__sg> {
         self.ui.registries.loot_tables = ids;
     }
 
+    /// `/recipe`'s ids: the built-in recipes under the resources root, the
+    /// packs' (`recipe/<ns>:<path>` in the server's store, the built-in pack
+    /// aside), and the loaded tables' (a native mod's, with no file; on a
+    /// client, the server's synced ones). Recomputed from those sources, so a
+    /// pack a reload drops leaves again.
+    fn sync_recipe_registries(&mut self) {
+        let mut ids = crate::game::chat_common::resource_ids(&self.options.resources)
+            .recipes
+            .clone();
+        ids.extend(self.side_pack_recipe_ids());
+        // The loaded tables' recipes, when they are loaded: a rebuild before
+        // the world resources join has none, and `recipes()` would refuse.
+        if self.side_world_tables().is_some() || self.res.rest.get().is_some() {
+            ids.extend(
+                self.recipes()
+                    .by_type
+                    .values()
+                    .flat_map(|recipes| recipes.iter().map(|r| r.id.clone())),
+            );
+        }
+        ids.sort();
+        ids.dedup();
+        self.ui.registries.recipes = ids;
+    }
+
+    /// The ids `/advancement` arguments parse against are the tree's:
+    /// 26.4's `ResourceArgument` resolves while parsing, before
+    /// `cmd_advancement` could load the tree for execution.
+    fn sync_advancement_registries(&mut self) {
+        // An empty tree is one not loaded yet (prefetching, or reset at world
+        // open before the prefetch lands): the previous sync's ids stand,
+        // rather than a rebuild leaving `/advancement` with none.
+        if self.adv.tree.list.is_empty() {
+            return;
+        }
+        let ids = self.adv.tree.list.iter().map(|a| a.id.clone()).collect();
+        self.ui.registries.advancements = ids;
+    }
+
     /// Item and block tags bound into command registries from the active item tables.
     fn sync_pack_tag_ids(&mut self) {
         let tags = |ids: &std::collections::HashMap<String, std::collections::HashSet<String>>| {
@@ -184,6 +223,7 @@ pub trait CommandRegistriesGameExt1<'__sg>: crate::game::SideGame<'__sg> {
 }
 impl<'__sg, G: crate::game::SideGame<'__sg>> CommandRegistriesGameExt1<'__sg> for G {}
 
+use crate::game::side_ops::presentation::PresentationSideGameExt as _;
 use crate::game::side_ops::tables::TablesSideGameExt as _;
 use crate::game::tables::GameItems as _;
 

@@ -6,6 +6,9 @@ impl sunrise_world::blocking_rules::TypeMatchWorld for MatchedSets {
     fn source_in_set(&mut self, set: bool) -> io::Result<bool> {
         Ok(set)
     }
+    fn invalid_damage_clamp(&mut self) -> io::Error {
+        io::Error::other("invalid damage clamp range")
+    }
 }
 impl Environment<'_> {
     fn event(&mut self, event: HealthEvent) {
@@ -64,6 +67,9 @@ impl<'a> ArmorWorld for Environment<'a> {
             self.random,
             value,
         ))
+    }
+    fn invalid_armor_clamp(&mut self) -> Self::Error {
+        io::Error::other("invalid armor clamp range")
     }
 }
 impl ServerDamageEnvironment<Attributes> for Environment<'_> {
@@ -430,23 +436,35 @@ impl HurtWorld for Environment<'_> {
         Ok(())
     }
     #[inline]
-    fn apply_blocking(&mut self, _: &mut State, damage: f32) -> io::Result<f32> {
+    fn apply_blocking(&mut self, state: &mut State, damage: f32) -> io::Result<f32> {
+        Ok(self.apply_blocking_optional(state, damage)?.unwrap_or(0.0))
+    }
+    fn apply_blocking_optional(&mut self, _: &mut State, damage: f32) -> io::Result<Option<f32>> {
         if damage <= 0.0 {
-            return Ok(0.0);
+            // 26.4 reaches the angle and the weapon check before stopping:
+            // only a weapon in `#knocks_back_players_even_with_zero_damage`
+            // resolves (against 1), and it reports a present 0 with no item
+            // wear (`hurtBlockingItem` is not reached on this branch).
+            let vanilla = self.blocking.as_ref().and_then(|b| b.blocked(damage));
+            self.blocking_item_used = false;
+            self.blocked = vanilla.unwrap_or(0.0);
+            self.fully_blocked = vanilla.is_some();
+            return Ok(vanilla);
         }
         // Nothing is stopped without a raised item, or when its `bypassed_by` or a
         // piercing arrow skips it; a native mod may still force a block.
-        let vanilla = match &self.blocking {
+        let vanilla_present = match &self.blocking {
             Some(b) if !b.bypassed && !b.pierce => {
                 b.rules.resolve(&mut MatchedSets, damage, b.angle)?
             }
-            _ => 0.0,
+            _ => None,
         };
+        let vanilla = vanilla_present.unwrap_or(0.0);
         let shield_damage = self
             .blocking
             .as_ref()
             .map_or(0, |b| b.rules.item_damage.apply(vanilla));
-        let block = if vanilla > 0.0 {
+        let block = if vanilla_present.is_some() {
             ShieldBlock {
                 blocked: true,
                 blocked_damage: vanilla,
@@ -465,8 +483,8 @@ impl HurtWorld for Environment<'_> {
         // `applyItemBlocking` calls `hurtBlockingItem` with what the item stopped,
         // nothing included (a hit from behind): the item is used all the same.
         // Only a block a mod's hook turned off leaves it unused.
-        let reached =
-            vanilla <= 0.0 && matches!(&self.blocking, Some(b) if !b.bypassed && !b.pierce);
+        let reached = vanilla_present.is_none()
+            && matches!(&self.blocking, Some(b) if !b.bypassed && !b.pierce);
         let Some(block) =
             self.level
                 .shield_block(Hurting::Player(self.entity, source), damage, block)
@@ -475,7 +493,7 @@ impl HurtWorld for Environment<'_> {
                 self.blocking_item_used = true;
                 self.shield_damage = shield_damage;
             }
-            return Ok(0.0);
+            return Ok(None);
         };
         self.blocking_item_used = true;
         self.blocked = block.blocked_damage;
@@ -491,7 +509,7 @@ impl HurtWorld for Environment<'_> {
             block.shield_damage
         };
         self.fully_blocked = self.blocked >= damage;
-        Ok(self.blocked)
+        Ok(Some(self.blocked))
     }
     #[inline]
     fn freeze_hurts_extra(&mut self, _: &mut State) -> io::Result<bool> {
@@ -678,6 +696,13 @@ impl PlayerHurtWorld for Environment<'_> {
     #[inline]
     fn difficulty(&mut self, _: &mut State) -> io::Result<Difficulty> {
         Ok(self.rules.difficulty)
+    }
+    #[inline]
+    fn weapon_knocks_back_on_zero_hit(&mut self, _: &mut State) -> io::Result<bool> {
+        // The direct entity's weapon (`DamageSource.getWeaponItem`) is not
+        // carried to this boundary with its item tags; only the snowball's
+        // zero-damage hits take that branch in vanilla (see `Blocking`).
+        Ok(false)
     }
 }
 impl ServerPlayerHurtWorld for Environment<'_> {

@@ -38,7 +38,7 @@ use std::{
 use sunrise_protocol::{
     PROTOCOL_VERSION,
     connection::{ConnWriter, Connection, Counters},
-    crypto::{offline_uuid, server_hash, uuid_string},
+    crypto::{OPTION_COMPRESSION, offline_uuid, uuid_string},
     packets::{
         Empty,
         configuration::{self as cfg, ClientInformation, KnownPack},
@@ -1692,36 +1692,11 @@ fn authenticate(
     user: &str,
 ) -> Result<Result<(u128, Vec<sunrise_core::profile::AccountProperty>), String>, String> {
     let e = |e: sunrise_protocol::Error| e.to_string();
-    let mut challenge = [0u8; 4];
-    sunrise_protocol::crypto::random_bytes(&mut challenge).map_err(e)?;
-    c.send(
-        &login::Clientbound::Hello(login::Hello {
-            server_id: String::new(),
-            public_key: online.public_der.clone(),
-            challenge: challenge.to_vec(),
-            should_authenticate: true,
-        })
-        .encode(),
-    )
-    .map_err(e)?;
-    let (id, payload) = c.recv().map_err(e)?;
-    let key = match login::Serverbound::decode(id, &payload).map_err(e)? {
-        login::Serverbound::Key(k) => k,
-        _ => return Err("Unexpected packet during login".into()),
-    };
-    // ServerboundKeyPacket.isChallengeValid and getSecretKey.
-    let protocol_error = || "Protocol error".to_owned();
-    if online.key.decrypt(&key.challenge).ok().as_deref() != Some(&challenge[..]) {
-        return Err(protocol_error());
-    }
-    let secret: [u8; 16] = online
-        .key
-        .decrypt(&key.key)
-        .ok()
-        .and_then(|s| s.try_into().ok())
-        .ok_or_else(protocol_error)?;
-    let digest = server_hash("", &secret, &online.public_der);
-    c.enable_encryption(&secret);
+    let session =
+        sunrise_protocol::login_server::key_exchange(c, &online.key, &online.public_der, name)
+            .map_err(|_| "Protocol error".to_owned())?;
+    // ServerboundKeyPacket: the client proved it derived the same session keys.
+    let digest = session.authentication_digest();
     let thread = format!(
         "User Authenticator #{}",
         AUTHENTICATORS.fetch_add(1, Ordering::Relaxed) + 1
@@ -1732,13 +1707,15 @@ fn authenticate(
         }
     };
     let ip = online.prevent_proxy.then(|| address.ip());
-    match (online.verify)(name, &digest, ip) {
+    // Vanilla verifies the signature and runs `hasJoinedServer` before sending
+    // `ApplyOptions`: a refused login goes out unencrypted.
+    let profile = match (online.verify)(name, &digest, ip) {
         Ok(Some(profile)) => {
             log(
                 "INFO",
                 &format!("UUID of player {name} is {}", uuid_string(profile.uuid)),
             );
-            Ok(Ok((profile.uuid, profile.properties)))
+            profile
         }
         Ok(None) => {
             let text = refuse(
@@ -1752,7 +1729,7 @@ fn authenticate(
                 "ERROR",
                 &format!("Username '{name}' tried to join with an invalid session"),
             );
-            Ok(Err(text))
+            return Ok(Err(text));
         }
         Err(_) => {
             let text = refuse(
@@ -1766,9 +1743,12 @@ fn authenticate(
                 "ERROR",
                 "Couldn't verify username because servers are unavailable",
             );
-            Ok(Err(text))
+            return Ok(Err(text));
         }
-    }
+    };
+    // The encryption switch is acknowledged before either side uses it.
+    sunrise_protocol::login_server::apply_encryption(c, &session).map_err(e)?;
+    Ok(Ok((profile.uuid, profile.properties)))
 }
 
 fn serve_login(
@@ -1864,12 +1844,15 @@ fn serve_login(
             return Ok(());
         }
     };
-    // Vanilla enables compression before waiting for the old player to leave.
+    // Vanilla sends the compression threshold before waiting for the old player to leave
+    // (ClientboundSetupCompressionPacket): stored now, applied with the login finished
+    // packet's options.
     let threshold = shared.config.compression_threshold;
     if threshold >= 0 && !c.is_memory() {
-        c.send(&login::Clientbound::Compression(login::Compression { threshold }).encode())
-            .map_err(e)?;
-        c.set_compression(threshold);
+        c.send(
+            &login::Clientbound::SetupCompression(login::SetupCompression { threshold }).encode(),
+        )
+        .map_err(e)?;
     }
     match attempt
         .wait_for_leave(uuid, victims, &c.reader)
@@ -1936,6 +1919,10 @@ fn login_and_configure(
     // success and the player list.
     let properties =
         super::login_profile::edited(shared.login_profiles.as_ref(), uuid, name, properties);
+    // ServerLoginPacketListenerImpl: memory connections are not compressed. The threshold
+    // `SetupCompression` stored is applied with the login finished packet's options.
+    let threshold = shared.config.compression_threshold;
+    let compress = threshold >= 0 && !c.is_memory();
     c.send(
         &login::Clientbound::LoginFinished(login::LoginFinished {
             profile: login::GameProfile {
@@ -1944,6 +1931,7 @@ fn login_and_configure(
                 properties: properties.clone(),
             },
             session: uuid,
+            options: if compress { OPTION_COMPRESSION } else { 0 },
         })
         .encode(),
     )
@@ -1960,6 +1948,10 @@ fn login_and_configure(
             return Ok(None);
         }
         _ => return Err("unexpected packet during login".into()),
+    }
+    // The acknowledgement itself is uncompressed; from here on both directions are.
+    if compress {
+        c.set_compression(threshold);
     }
     c.reader.set_read_timeout(Some(READ_TIMEOUT)).map_err(e)?;
     // Configuration.
@@ -3805,7 +3797,7 @@ mod tests {
         loop {
             let (id, payload) = c.recv().unwrap();
             match login::Clientbound::decode(id, &payload).unwrap() {
-                login::Clientbound::Compression(p) => c.set_compression(p.threshold),
+                login::Clientbound::SetupCompression(_) => {}
                 login::Clientbound::LoginFinished(p) => return p.profile,
                 other => panic!("unexpected login packet {other:?}"),
             }
@@ -3837,7 +3829,7 @@ mod tests {
         loop {
             let (id, payload) = c.recv().unwrap();
             match login::Clientbound::decode(id, &payload).unwrap() {
-                login::Clientbound::Compression(p) => c.set_compression(p.threshold),
+                login::Clientbound::SetupCompression(_) => {}
                 login::Clientbound::LoginFinished(_) => return Ok(()),
                 login::Clientbound::Disconnect(d) => return Err(d.reason_json),
                 other => panic!("unexpected login packet {other:?}"),
@@ -4520,7 +4512,7 @@ mod tests {
         loop {
             let (id, payload) = c.recv().unwrap();
             match login::Clientbound::decode(id, &payload).unwrap() {
-                login::Clientbound::Compression(p) => c.set_compression(p.threshold),
+                login::Clientbound::SetupCompression(_) => {}
                 login::Clientbound::LoginFinished(_) => break,
                 other => panic!("unexpected login packet {other:?}"),
             }

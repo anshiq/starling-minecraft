@@ -284,7 +284,7 @@ impl crate::game::ClientGame<'_> {
             Hint::Move => vec![key("key.jump")],
             Hint::PunchTree => vec![key("key.attack")],
             Hint::OpenInventory => vec![key("key.inventory")],
-            Hint::SocialInteractions => vec![key("key.socialInteractions")],
+            Hint::SocialInteractions => vec![key("key.otherPlayers")],
             _ => vec![],
         };
         let mut description = Some(Text::translate_with_fallback(

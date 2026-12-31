@@ -419,8 +419,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(c) = ticks.fluids.chunk(chunk) {
                     for t in c.queued() {
-                        let name = ["empty", "flowing_water", "water", "flowing_lava", "lava"]
-                            [t.kind.0 as usize];
+                        // 26.4's fluid registry: flowing levels tick as their fluid.
+                        let name = ["empty", "water", "water", "lava", "lava"][t.kind.0 as usize];
                         rows.push(format!(
                             "ft {} minecraft:{} {} {}",
                             p(t.pos),
@@ -476,7 +476,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 LevelEvent::ContextualGameEvent { .. } | LevelEvent::PushEntitiesUp { .. } => {}
                 // Dispensing from the fixture's empty block entities, as the
                 // client does: the fail event, plus `block_activate` for a
-                // dispenser; a crafter without a recipe only fails.
+                // dispenser or dropper (26.4 emits it for both on an empty
+                // dispense); a crafter without a recipe only fails.
                 LevelEvent::BlockEvent {
                     kind: "dispense",
                     pos,
@@ -485,7 +486,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "minecraft:crafter" => {
                         let _ = writeln!(result, "L 1050 {} 0", p(*pos));
                     }
-                    "minecraft:dispenser" => {
+                    "minecraft:dispenser" | "minecraft:dropper" => {
                         let _ = writeln!(result, "L 1001 {} 0", p(*pos));
                         let _ = writeln!(result, "G {} minecraft:block_activate", p(*pos));
                     }

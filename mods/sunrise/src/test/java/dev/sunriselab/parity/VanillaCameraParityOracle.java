@@ -331,7 +331,7 @@ public final class VanillaCameraParityOracle {
         Holder<Biome> defaultBiome;
 
         StubClientLevel() {
-            super(null, null, null, null, 0, 0, null, false, 0L, 0);
+            super(null, null, null, null, 0, 0, null, 0);
         }
 
         @Override public boolean isClientSide() { return true; }

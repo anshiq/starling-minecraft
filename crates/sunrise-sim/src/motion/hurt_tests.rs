@@ -201,6 +201,7 @@ fn a_shield_fully_blocks_a_hit_scaled_down_by_easy() {
         bypassed: false,
         pierce: false,
         angle: 0.0,
+        weapon_knocks_back_even_with_zero_damage: false,
     };
     let id = health.damage.id("minecraft:mob_attack").unwrap();
     let o = player

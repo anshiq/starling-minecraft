@@ -1488,6 +1488,8 @@ pub struct ClientState {
     pub(in crate::game::client_side) weather_parameters: sunrise_client::weather::ParameterCache,
     pub(in crate::game::client_side) panorama_rotation: sunrise_client::gfx::panorama::Rotation,
     pub(in crate::game::client_side) lod_source_attempted: bool,
+    pub(in crate::game::client_side) lod_cache_invalidated: bool,
+    pub(in crate::game::client_side) lod_cache_validated: bool,
     pub(in crate::game::client_side) lod_observe: sunrise_level::fast_hash::FxHashSet<(i32, i32)>,
     /// The server level far terrain keeps the chunks of.
     pub(in crate::game::client_side) lod_level: Option<String>,
@@ -2456,6 +2458,8 @@ impl ClientState {
             weather_parameters: Default::default(),
             panorama_rotation: Default::default(),
             lod_source_attempted: false,
+            lod_cache_invalidated: false,
+            lod_cache_validated: false,
             lod_observe: Default::default(),
             lod_level: None,
             lod_covered_at: None,

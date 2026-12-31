@@ -146,7 +146,7 @@ pub fn scan_entity_fluids(
     fluids: &FluidResources,
     context: &LoopContext,
 ) -> Fluids {
-    let mut interaction = EntityFluidInteraction::new([WATER, LAVA]);
+    let mut interaction = EntityFluidInteraction::default();
     let mut scene = EntityFluidWorld {
         bounds,
         position,
@@ -168,16 +168,7 @@ pub fn scan_entity_fluids(
     // whether the entity's eye is inside the water it scanned.
     let eye_in_water = interaction.is_eye_in_fluid(&FluidTags, WATER);
     let eye_in_lava = interaction.is_eye_in_fluid(&FluidTags, LAVA);
-    let _ = interaction.apply_current(&mut scene, WATER, 0.014);
-    let _ = interaction.apply_current(
-        &mut scene,
-        LAVA,
-        if world.fast_lava {
-            0.007
-        } else {
-            0.0023333333333333335
-        },
-    );
+    let _ = interaction.apply_currents_to(&mut scene);
     Fluids {
         water: water_height,
         lava: lava_height,
@@ -359,6 +350,19 @@ impl FluidInteractionWorld for EntityFluidWorld<'_> {
     }
     fn flow(&mut self, f: FluidState, p: BlockPos) -> Result<Vec3, Error> {
         crate::motion::pushing_flow(self.context, &mut self.fluid_level(), f, p)
+    }
+    fn flow_scale(&mut self, fluid: FluidKind) -> Result<f64, Error> {
+        Ok(match fluid {
+            FluidKind::Water | FluidKind::FlowingWater => 0.014,
+            FluidKind::Lava | FluidKind::FlowingLava => {
+                if self.world.fast_lava {
+                    0.007
+                } else {
+                    0.0023333333333333335
+                }
+            }
+            _ => 0.0,
+        })
     }
 }
 impl EntityFluidWorld<'_> {

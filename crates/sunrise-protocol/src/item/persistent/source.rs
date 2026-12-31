@@ -159,13 +159,6 @@ fn sound(w: &mut Writer, v: &Value, ids: &dyn Ids) -> Result<()> {
     }
     Ok(())
 }
-fn sound_default(w: &mut Writer, v: &Value, k: &str, d: &str, ids: &dyn Ids) -> Result<()> {
-    if let Some(v) = field(v, k) {
-        sound(w, v, ids)
-    } else {
-        sound(w, &Value::string(d), ids)
-    }
-}
 fn holders(w: &mut Writer, v: &Value, registry: &str, ids: &dyn Ids) -> Result<()> {
     if let Value::String(_) = v {
         let name = string(v)?;
@@ -438,22 +431,22 @@ fn component_from_stream_value(
             | 17..=21
             | 30
             | 35
-            | 45
-            | 47
+            | 46
             | 48
-            | 50
-            | 53
-            | 55..=58
-            | 63
-            | 65
-            | 69..=72
-            | 74
+            | 49
+            | 51
+            | 54
+            | 56..=59
+            | 64
+            | 66
+            | 70..=73
             | 75
-            | 109
+            | 76
+            | 110
     ) || matches!(
         (kind, value),
-        (63, Value::Map(_)) | (109, Value::StreamOnly(_))
-    ) || kind == 74
+        (64, Value::Map(_)) | (110, Value::StreamOnly(_))
+    ) || kind == 75
         && list(value)?
             .iter()
             .any(|v| !matches!(field(v, "pattern"), Some(Value::String(_))))
@@ -694,14 +687,14 @@ fn encode(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids, depth: u32) -> Re
                 predicate(w, v, ids, depth)?;
             }
         }
-        25 | 80 => template(w, v, ids, depth + 1)?,
-        51 | 52 => sequence(w, list(v)?, |w, v| template(w, v, ids, depth + 1))?,
-        76 => {
+        25 | 81 => template(w, v, ids, depth + 1)?,
+        52 | 53 => sequence(w, list(v)?, |w, v| template(w, v, ids, depth + 1))?,
+        77 => {
             for k in ["back", "left", "right", "front"] {
                 optional(w, field(v, k), |w, v| template(w, v, ids, depth + 1))?;
             }
         }
-        77 => {
+        78 => {
             let Value::Container(slots) = v else {
                 return Err(err("expected dense canonical container"));
             };
@@ -725,9 +718,9 @@ fn encode(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids, depth: u32) -> Re
 fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()> {
     match kind {
         // These codecs travel as their persistent NBT, including named registry references.
-        0 | 22 | 49 | 59 | 61 | 68 | 81 | 82 => nbt(w, v)?,
-        1..=3 | 19 | 42 | 48 | 50 | 65 => w.varint(int(v)?),
-        4 | 20 | 34 | 120 => {
+        0 | 22 | 45 | 50 | 60 | 62 | 69 | 82 | 83 => nbt(w, v)?,
+        1..=3 | 19 | 42 | 49 | 51 | 66 => w.varint(int(v)?),
+        4 | 20 | 34 | 121 => {
             map(v)?;
         }
         5 => {
@@ -736,33 +729,33 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
             w.f32(f(v, "speed_multiplier", 0.2)?);
         }
         6 | 9 => nbt(w, v)?,
-        7 | 54 => w.f32(float(v)?),
-        8 | 43 | 88..=90 | 100..=107 | 112 | 113 | 117 => {
+        7 | 55 => w.f32(float(v)?),
+        8 | 43 | 89..=91 | 101..=108 | 113 | 114 | 118 => {
             let registry = match kind {
                 8 => "damage_type",
                 43 => "block_transformer",
-                88 => "villager_type",
-                89 => "wolf_variant",
-                90 => "wolf_sound_variant",
-                100 => "pig_variant",
-                101 => "pig_sound_variant",
-                102 => "cow_variant",
-                103 => "cow_sound_variant",
-                104 => "chicken_variant",
-                105 => "chicken_sound_variant",
-                106 => "zombie_nautilus_variant",
-                107 => "frog_variant",
-                112 => "cat_variant",
-                113 => "cat_sound_variant",
-                117 => "decorated_pot_pattern",
+                89 => "villager_type",
+                90 => "wolf_variant",
+                91 => "wolf_sound_variant",
+                101 => "pig_variant",
+                102 => "pig_sound_variant",
+                103 => "cow_variant",
+                104 => "cow_sound_variant",
+                105 => "chicken_variant",
+                106 => "chicken_sound_variant",
+                107 => "zombie_nautilus_variant",
+                108 => "frog_variant",
+                113 => "cat_variant",
+                114 => "cat_sound_variant",
+                118 => "decorated_pot_pattern",
                 _ => unreachable!(),
             };
             w.varint(id(ids, &format!("minecraft:{registry}"), v)?);
         }
-        10 | 35 | 73 => w.string(&string(v)?),
+        10 | 35 | 74 => w.string(&string(v)?),
         11 => sequence(w, list(v)?, nbt)?,
         12 => w.varint(named(v, &["common", "uncommon", "rare", "epic"])?),
-        13 | 45 => {
+        13 | 46 => {
             let entries = map(v)?;
             w.varint(entries.len() as i32);
             for (k, v) in entries {
@@ -809,6 +802,7 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
             })?;
         }
         18 => {
+            w.bool(b(v, "split_lines", true)?);
             w.bool(b(v, "hide_tooltip", false)?);
             sequence(w, values(v, "hidden_components")?, |w, v| {
                 let name = string(v)?;
@@ -825,7 +819,8 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
         24 => {
             w.f32(f(v, "consume_seconds", 1.6)?);
             w.varint(named_default(v, "animation", 1, &ANIMATION)?);
-            sound_default(w, v, "sound", "minecraft:entity.generic.eat", ids)?;
+            // 26.4: an optional sound with no default.
+            optional(w, field(v, "sound"), |w, v| sound(w, v, ids))?;
             w.bool(b(v, "has_consume_particles", true)?);
             consume_list(w, values(v, "on_consume_effects")?, ids)?;
         }
@@ -876,13 +871,7 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
         )?)?),
         32 => {
             w.varint(named(need(v, "slot")?, SLOT)?);
-            sound_default(
-                w,
-                v,
-                "equip_sound",
-                "minecraft:item.armor.equip_generic",
-                ids,
-            )?;
+            optional(w, field(v, "equip_sound"), |w, v| sound(w, v, ids))?;
             for k in ["asset_id", "camera_overlay"] {
                 optional(w, field(v, k), |w, v| {
                     w.string(&string(v)?);
@@ -901,7 +890,7 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
             ] {
                 w.bool(b(v, k, d)?);
             }
-            sound_default(w, v, "shearing_sound", "minecraft:item.shears.snip", ids)?;
+            optional(w, field(v, "shearing_sound"), |w, v| sound(w, v, ids))?;
         }
         36 => consume_list(w, values(v, "death_effects")?, ids)?,
         37 => blocks(w, v, ids)?,
@@ -932,9 +921,9 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
             w.varint(named_default(v, "type", 1, &["none", "whack", "stab"])?);
             w.varint(i(v, "duration", 6)?);
         }
-        46 | 75 | 91 | 96 | 97 | 114..=116 | 121 => w.varint(named(v, DYES)?),
-        47 => w.i32(int(v)?),
-        53 => {
+        47 | 76 | 92 | 97 | 98 | 115..=117 | 122 => w.varint(named(v, DYES)?),
+        48 => w.i32(int(v)?),
+        54 => {
             optional(w, field(v, "potion"), |w, v| {
                 w.varint(id(ids, "minecraft:potion", v)?);
                 Ok(())
@@ -949,20 +938,20 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
                 Ok(())
             })?;
         }
-        55 => sequence(w, list(v)?, |w, v| {
+        56 => sequence(w, list(v)?, |w, v| {
             w.varint(id(ids, "minecraft:mob_effect", need(v, "id")?)?);
             w.varint(i(v, "duration", 160)?);
             Ok(())
         })?,
-        56 => sequence(w, values(v, "pages")?, |w, v| filterable(w, v, false))?,
-        57 => {
+        57 => sequence(w, values(v, "pages")?, |w, v| filterable(w, v, false))?,
+        58 => {
             filterable(w, need(v, "title")?, false)?;
             w.string(&string(need(v, "author")?)?);
             w.varint(i(v, "generation", 0)?);
             sequence(w, values(v, "pages")?, |w, v| filterable(w, v, true))?;
             w.bool(b(v, "resolved", false)?);
         }
-        58 => {
+        59 => {
             holder(
                 w,
                 need(v, "material")?,
@@ -978,25 +967,25 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
                 pattern,
             )?;
         }
-        60 | 62 => typed(
+        61 | 63 => typed(
             w,
             v,
-            if kind == 60 {
+            if kind == 61 {
                 "minecraft:entity_type"
             } else {
                 "minecraft:block_entity_type"
             },
             ids,
         )?,
-        63 => holder(w, v, "minecraft:instrument", ids, |w, v| {
+        64 => holder(w, v, "minecraft:instrument", ids, |w, v| {
             sound(w, need(v, "sound_event")?, ids)?;
             w.f32(float(need(v, "use_duration")?)?);
             w.f32(float(need(v, "range")?)?);
             w.varint(i(v, "durability_damage", 0)?);
             nbt(w, need(v, "description")?)
         })?,
-        64 => holder(w, v, "minecraft:trim_material", ids, material)?,
-        66 => {
+        65 => holder(w, v, "minecraft:trim_material", ids, material)?,
+        67 => {
             if let Value::StreamOnly(v) = v {
                 w.varint(0);
                 sound(w, need(v, "sound_event")?, ids)?;
@@ -1007,8 +996,8 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
                 w.varint(holder_id(ids, "minecraft:jukebox_song", v)?);
             }
         }
-        67 => holders(w, v, "minecraft:banner_pattern", ids)?,
-        69 => {
+        68 => holders(w, v, "minecraft:banner_pattern", ids)?,
+        70 => {
             optional(w, field(v, "target"), |w, v| {
                 w.string(&string(need(v, "dimension")?)?);
                 let pos = need(v, "pos")?;
@@ -1028,13 +1017,13 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
             })?;
             w.bool(b(v, "tracked", true)?);
         }
-        70 => explosion(w, v)?,
-        71 => {
+        71 => explosion(w, v)?,
+        72 => {
             w.varint(i(v, "flight_duration", 0)? as u8 as i32);
             sequence(w, values(v, "explosions")?, explosion)?;
         }
-        72 => profile(w, v)?,
-        74 => sequence(w, list(v)?, |w, v| {
+        73 => profile(w, v)?,
+        75 => sequence(w, list(v)?, |w, v| {
             holder(
                 w,
                 need(v, "pattern")?,
@@ -1049,7 +1038,7 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
             w.varint(named(need(v, "color")?, DYES)?);
             Ok(())
         })?,
-        78 => {
+        79 => {
             let entries = map(v)?;
             w.varint(entries.len() as i32);
             for (k, v) in entries {
@@ -1057,23 +1046,23 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
                 w.string(&string(v)?);
             }
         }
-        79 => sequence(w, list(v)?, |w, v| {
+        80 => sequence(w, list(v)?, |w, v| {
             typed(w, need(v, "entity_data")?, "minecraft:entity_type", ids)?;
             w.varint(int(need(v, "ticks_in_hive")?)?);
             w.varint(int(need(v, "min_ticks_in_hive")?)?);
             Ok(())
         })?,
-        83 => sound(w, v, ids)?,
-        84 => resolvable(w, need(v, "layers")?, false)?,
-        85 | 86 => {
+        84 => sound(w, v, ids)?,
+        85 => resolvable(w, need(v, "layers")?, false)?,
+        86 | 87 => {
             resolvable(
                 w,
-                need(v, if kind == 85 { "burn_time" } else { "uses" })?,
+                need(v, if kind == 86 { "burn_time" } else { "uses" })?,
                 false,
             )?;
             resolvable(w, need(v, "speed_multiplier")?, true)?;
         }
-        87 => {
+        88 => {
             holders(
                 w,
                 need(v, "targeting_entity_types")?,
@@ -1082,14 +1071,14 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
             )?;
             w.f32(float(need(v, "visibility")?)?);
         }
-        92 | 93 | 94 | 98 | 99 | 108 | 110 | 111 => {
+        93 | 94 | 95 | 99 | 100 | 109 | 111 | 112 => {
             let table: &[&str] = match kind {
-                92 => &["red", "snow"],
-                93 => &["small", "medium", "large"],
-                94 => &["red_blue", "blue", "green", "yellow_blue", "gray"],
-                98 => &["red", "brown"],
-                99 => &["brown", "white", "black", "white_splotched", "gold", "salt"],
-                108 => &[
+                93 => &["red", "snow"],
+                94 => &["small", "medium", "large"],
+                95 => &["red_blue", "blue", "green", "yellow_blue", "gray"],
+                99 => &["red", "brown"],
+                100 => &["brown", "white", "black", "white_splotched", "gold", "salt"],
+                109 => &[
                     "white",
                     "creamy",
                     "chestnut",
@@ -1098,17 +1087,17 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
                     "gray",
                     "dark_brown",
                 ],
-                110 => &["creamy", "white", "brown", "gray"],
-                111 => &["lucy", "wild", "gold", "cyan", "blue"],
+                111 => &["creamy", "white", "brown", "gray"],
+                112 => &["lucy", "wild", "gold", "cyan", "blue"],
                 _ => unreachable!(),
             };
-            w.varint(if kind == 99 && string(v)? == "evil" {
+            w.varint(if kind == 100 && string(v)? == "evil" {
                 99
             } else {
                 named(v, table)?
             });
         }
-        95 => {
+        96 => {
             let name = string(v)?;
             let names = [
                 "kob",
@@ -1134,7 +1123,7 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
                 1 | (((n - 6) as i32) << 8)
             });
         }
-        109 => {
+        110 => {
             if let Value::StreamOnly(v) = v {
                 w.varint(0);
                 w.varint(int(need(v, "width")?)?);
@@ -1147,7 +1136,7 @@ fn encode_leaf(kind: i32, v: &Value, w: &mut Writer, ids: &dyn Ids) -> Result<()
                 w.varint(holder_id(ids, "minecraft:painting_variant", v)?);
             }
         }
-        118 | 119 => {
+        119 | 120 => {
             let messages = list(need(v, "messages")?)?;
             if messages.len() != 4 {
                 return Err(err("sign requires four messages"));

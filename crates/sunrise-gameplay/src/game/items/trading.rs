@@ -203,7 +203,7 @@ pub(in crate::game::server_side) fn write_random_sequences(
         ("data", data),
         (
             "DataVersion",
-            sunrise_core::nbt::Tag::Int(sunrise_world::DATA_VERSION),
+            sunrise_core::nbt::Tag::Int(sunrise_world::WORLD_DATA_VERSION),
         ),
     ]);
     if let Err(e) = sunrise_sim::save::write_dat(&random_sequences_file(world), tag) {

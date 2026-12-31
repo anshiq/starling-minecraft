@@ -8,7 +8,7 @@ impl crate::game::CommonGame<'_> {
         sunrise_level::runtime_env::runtime_environment::get().game_version()
     }
     pub fn server_data_version(&self) -> i32 {
-        sunrise_core::version::DATA_VERSION
+        sunrise_world::WORLD_DATA_VERSION
     }
     pub fn sunrise_version(&self) -> &'static str {
         sunrise_level::runtime_env::runtime_environment::get().sunrise_version()

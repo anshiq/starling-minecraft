@@ -115,6 +115,7 @@ fn connect_menu_test(
                     properties: vec![],
                 },
                 session: 1,
+                options: 0,
             })
             .encode(),
         )
@@ -157,10 +158,8 @@ fn client_prediction_fires_item_smelted_with_client_host_and_no_xp() {
                 let spawn = SpawnInfo {
                     dimension_type: 0,
                     dimension: "minecraft:overworld".into(),
-                    seed: 0,
                     game_type: 0,
                     previous_game_type: None,
-                    debug: false,
                     flat: true,
                     last_death: None,
                     portal_cooldown: 0,

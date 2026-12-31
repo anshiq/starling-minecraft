@@ -245,6 +245,7 @@ mod tests {
     fn full_equippable_and_unit_survive_parent_patch_change() {
         let mut wire = Writer::new();
         wire.varint(3); // chest
+        wire.bool(true); // 26.4: the equip sound is optional
         wire.varint(1); // reference equip sound 0
         wire.bool(true);
         wire.string("minecraft:equipment/test");
@@ -256,6 +257,7 @@ mod tests {
         for flag in [false, false, false, true, true] {
             wire.bool(flag);
         }
+        wire.bool(true);
         wire.varint(2); // reference shearing sound 1
         let mut stack = Stack::new(1, 1);
         stack.added.push((32, Component::Raw(wire.data)));
@@ -286,13 +288,13 @@ mod tests {
         wire.nbt(&Tag::String("song".into()));
         wire.f32(1.5);
         wire.varint(7);
-        let value = component_value(66, &Component::Raw(wire.data), &Registry).unwrap();
+        let value = component_value(67, &Component::Raw(wire.data), &Registry).unwrap();
         assert!(matches!(&value, Value::StreamOnly(_)));
         assert!(value.to_tag().is_err());
-        let rebuilt = component_from_value(66, &value, &registry_id).unwrap();
-        assert_eq!(component_value(66, &rebuilt, &Registry).unwrap(), value);
+        let rebuilt = component_from_value(67, &value, &registry_id).unwrap();
+        assert_eq!(component_value(67, &rebuilt, &Registry).unwrap(), value);
         let reference = component_value(
-            66,
+            67,
             &Component::Raw(vec![1]),
             &NameLookup::new(&|registry, id| {
                 (registry == "minecraft:jukebox_song" && id == 0)
@@ -425,7 +427,7 @@ mod tests {
             wire.varint(id);
             wire.bool(false);
             assert!(component_value(39, &Component::Raw(wire.data), &Registry).is_err());
-            for kind in [27, 58, 66, 109] {
+            for kind in [27, 59, 67, 110] {
                 let mut wire = Writer::new();
                 wire.varint(id);
                 assert!(component_value(kind, &Component::Raw(wire.data), &Registry).is_err());
@@ -458,7 +460,7 @@ mod tests {
                 vec![(damage(), kept)]
             );
             // The same patch nested in a bundle takes the nested-writer path.
-            let nested = component_from_value(51, &bundle_of(stone(patch.clone())), &registry_id);
+            let nested = component_from_value(52, &bundle_of(stone(patch.clone())), &registry_id);
             let Component::Stacks(inner) = nested.unwrap() else {
                 panic!("bundle contents are stacks");
             };
@@ -654,10 +656,10 @@ mod tests {
     fn a_registry_id_at_the_top_of_the_range_is_refused_not_wrapped() {
         let top = |_: &str, _: &str| Some(i32::MAX);
         for (kind, registry) in [
-            (83, "minecraft:sound_event"),
-            (64, "minecraft:trim_material"),
-            (66, "minecraft:jukebox_song"),
-            (109, "minecraft:painting_variant"),
+            (84, "minecraft:sound_event"),
+            (65, "minecraft:trim_material"),
+            (67, "minecraft:jukebox_song"),
+            (110, "minecraft:painting_variant"),
         ] {
             let error = component_from_value(kind, &Value::string("minecraft:test"), &top)
                 .unwrap_err()

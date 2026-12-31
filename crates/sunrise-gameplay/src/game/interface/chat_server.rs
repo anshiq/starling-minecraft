@@ -17,6 +17,45 @@ impl ServerGame<'_> {
     }
     pub(in crate::game) fn server_sync_pack_tag_ids(&mut self) {
         self.sync_pack_tag_ids();
+        // Mob effect tags join the export's vanilla ones: 26.4's
+        // `/effect give|clear` take a `ResourceOrTagArgument`, whose parse
+        // checks the tag against this registry.
+        let mut effect_tags = self
+            .common
+            .ui
+            .registries
+            .tags("minecraft:mob_effect")
+            .to_vec();
+        for id in self.server.fns.0.store.files.keys() {
+            if let Some(rest) = id.strip_prefix("tags/")
+                && let Some((ns, path)) = rest.split_once(':')
+                && let Some(path) = path.strip_prefix("mob_effect/")
+            {
+                effect_tags.push(format!("{ns}:{path}"));
+            }
+        }
+        effect_tags.sort();
+        effect_tags.dedup();
+        if let Some(entry) = self
+            .common
+            .ui
+            .registries
+            .by_registry
+            .get_mut("minecraft:mob_effect")
+        {
+            entry.tags = effect_tags;
+        }
+    }
+    /// The packs' recipes, `recipe/<ns>:<path>` in the store (the built-in pack aside).
+    pub(in crate::game) fn server_pack_recipe_ids(&self) -> Vec<String> {
+        self.server
+            .fns
+            .0
+            .store
+            .files
+            .keys()
+            .filter_map(|id| id.strip_prefix("recipe/").map(str::to_owned))
+            .collect()
     }
     /// Commands the game issues itself (the server console, harnesses, the
     /// control socket) run at the owner's level whatever Allow Commands says.

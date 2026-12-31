@@ -1004,9 +1004,38 @@ impl crate::game::ServerGame<'_> {
                         g.release_using_item(lp);
                     });
                 }
+                // CANCEL_USE_ITEM: ServerPlayer.cancelUsingItem, which is
+                // stopUsingItem alone (no releaseUsing, no spectator gate).
+                7 => {
+                    let Some(host) = self.server.lan.as_ref() else {
+                        return;
+                    };
+                    let key = host.hub.guests[gi].player;
+                    let using = self
+                        .server
+                        .players
+                        .by_conn(host, conn)
+                        .and_then(|play| play.common.using);
+                    let players =
+                        ServerPlayers::new(&mut self.server.players, &mut lp.common.pl, &mut lp.pl);
+                    let used = using.and_then(|(slot, _)| {
+                        let player = players
+                            .view(key)
+                            .expect("a listed guest row has a reachable player record");
+                        if slot == crate::game::shield::OFFHAND_SLOT {
+                            player.items.offhand.clone()
+                        } else {
+                            player.items.inventory[slot].clone()
+                        }
+                    });
+                    self.as_player(lp, conn, |g, lp| match used {
+                        Some(stack) => g.stop_using_item(lp, &stack),
+                        None => lp.common.pl.using = None,
+                    });
+                }
                 // SWAP_ITEM_WITH_OFFHAND: the hands swap and the item in use stops
                 // (ServerGamePacketListenerImpl.handlePlayerAction), not for spectators.
-                7 if !spectator => {
+                8 if !spectator => {
                     // The mods hear the swap first (LivingSwapItemsEvent.Hands):
                     // they may stop it, and the client is sent its slots again,
                     // or change what each hand gets. The
@@ -1125,7 +1154,7 @@ impl crate::game::ServerGame<'_> {
                     }
                 }
                 // STAB: `PiercingWeapon.attack` of a left click with a spear.
-                8 if !spectator => self.guest_jab(lp, conn),
+                9 if !spectator => self.guest_jab(lp, conn),
                 _ => {}
             },
             // handleSetCarriedItem: a new slot stops a main-hand use.

@@ -26,11 +26,7 @@ pub(super) fn java_max(a: f32, b: f32) -> f32 {
     }
 }
 fn clamp(value: f32, min: f32, max: f32) -> f32 {
-    if value < min {
-        min
-    } else {
-        java_min(value, max)
-    }
+    java_min(java_max(value, min), max)
 }
 
 /// Selected compiled unary samplers, including constant-operand specializations.
@@ -137,6 +133,16 @@ impl UnaryOp {
     pub(super) fn apply(self, value: f32, bulk: bool) -> f32 {
         unary_apply!(self, value, bulk)
     }
+    // Math.clamp validates bounds after the child writes its output.
+    fn validate_bounds(self) -> Result<(), SampleError> {
+        if let Self::Clamp { min, max } = self
+            && (min.is_nan() || max.is_nan() || min.total_cmp(&max).is_gt())
+        {
+            return Err(SampleError::InvalidClampBounds);
+        }
+        Ok(())
+    }
+
     /// Dispatch once per volume so each loop has one fixed arithmetic operation.
     /// Keep the scalar expression shared, including the bulk min/max behavior.
     pub(super) fn apply_bulk(self, buffer: &mut [f32]) {
@@ -232,9 +238,9 @@ impl DensitySampler for UnarySampler {
         context: &mut SamplerContext,
         position: [i32; 3],
     ) -> Result<f32, SampleError> {
-        Ok(self
-            .operation
-            .apply(self.input.sample_value(context, position)?, false))
+        let value = self.input.sample_value(context, position)?;
+        self.operation.validate_bounds()?;
+        Ok(self.operation.apply(value, false))
     }
     fn sample_volume(
         &self,
@@ -244,6 +250,7 @@ impl DensitySampler for UnarySampler {
     ) -> Result<(), SampleError> {
         check_buffer(buffer, volume)?;
         self.input.sample_volume(context, buffer, volume)?;
+        self.operation.validate_bounds()?;
         self.operation.apply_bulk(buffer);
         Ok(())
     }
@@ -256,6 +263,7 @@ impl DensitySampler for UnarySampler {
     ) -> Result<(), SampleError> {
         check_buffer(buffer, volume)?;
         self.input.sample_needed(context, buffer, volume, needed)?;
+        self.operation.validate_bounds()?;
         self.operation.apply_bulk(buffer);
         Ok(())
     }
@@ -456,7 +464,10 @@ mod bulk_tests {
             bits ^= bits << 5;
             values.push(f32::from_bits(bits));
         }
-        for operation in operations {
+        for operation in operations
+            .into_iter()
+            .filter(|operation| operation.validate_bounds().is_ok())
+        {
             for length in [0, 1, 3, 16, 257, values.len()] {
                 let mut actual = values[..length].to_vec();
                 operation.apply_bulk(&mut actual);

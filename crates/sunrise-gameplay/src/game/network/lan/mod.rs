@@ -1363,7 +1363,7 @@ impl crate::game::ServerGame<'_> {
             &play
                 .common
                 .adv_progress
-                .to_ordered_json(&self.common.adv.tree, sunrise_world::DATA_VERSION),
+                .to_ordered_json(&self.common.adv.tree, sunrise_world::WORLD_DATA_VERSION),
         )?;
         advancement_records::write_player_json(
             root,

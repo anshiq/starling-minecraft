@@ -665,10 +665,10 @@ impl ServerGame<'_> {
     }
 
     /// `LivingEntity.canFreeze`: the decision the freeze tick itself runs — a
-    /// mob's (`ai::can_freeze`: not `#freeze_immune_entity_types`, no
+    /// mob's (`ai::can_freeze`: not `#immune_to_freezing`, no
     /// `#freeze_immune_wearables` worn), a player's (`PlayerMotion::can_freeze`:
-    /// not a spectator, no immune armor). None for a stale handle, an armor
-    /// stand or the dragon.
+    /// not a spectator, no immune armor, not on fire). None for a stale handle,
+    /// an armor stand or the dragon.
     pub(in crate::game) fn living_can_freeze(
         &self,
         lp: &crate::game::server_side::ServerTurn,

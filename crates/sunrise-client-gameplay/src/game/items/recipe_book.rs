@@ -122,8 +122,8 @@ pub struct RecipeUi {
     /// made with them over its own (`Book::use_server_entries`).
     pub(in crate::game) server_entries:
         std::collections::BTreeMap<i32, sunrise_protocol::packets::recipes::RecipeBookEntry>,
-    /// The display a click last placed (`lastRecipe`), which Enter and Space
-    /// place again; slot clicks keep it.
+    /// The display a click last placed (`lastRecipe`), which Enter, Space and
+    /// the Repeat Recipe/Trade key place again; slot clicks keep it.
     pub(in crate::game) last_clicked: Option<i32>,
     /// The server's checks of viewer transfers (`transfer_recipe_check`).
     pub checks: TransferChecks,
@@ -374,6 +374,13 @@ impl crate::game::ClientGame<'_> {
             return true;
         }
         false
+    }
+    /// The keyboard focus left the search box: it lets go of the typing.
+    pub(in crate::game) fn recipe_search_blur(&mut self) {
+        if let Some(search) = self.client.recipe_ui.0.search.as_mut() {
+            search.focused = false;
+        }
+        self.client.recipe_ui.0.search_drag = false;
     }
     /// Text typed (or one backspace) into the search box.
     pub(in crate::game::client_side) fn recipe_text(
@@ -1430,7 +1437,59 @@ impl crate::game::ClientGame<'_> {
             .and_then(|b| b.entries.get(entry))
             .map(|e| e.display_id);
     }
-    /// `RecipeBookComponent.keyPressed`: Enter or Space (`isSelection`) places
+    /// Whether `key` is the Repeat Recipe/Trade binding (`key.repeatRecipeOrTrade`,
+    /// R by default): it repeats the last placed recipe, and the focused trade.
+    pub(in crate::game) fn repeat_recipe_trade(&self, key: winit::keyboard::KeyCode) -> bool {
+        sunrise_client::keybinds::key_name(key)
+            .is_some_and(|name| self.client.settings.keys.get("key.repeatRecipeOrTrade") == name)
+    }
+    /// Ctrl+Enter consumes a focused recipe button, as right-click does.
+    /// Only buttons with alternatives open the selection overlay.
+    pub(in crate::game) fn recipe_book_ctrl_enter(
+        &mut self,
+        lp: &mut crate::game::ClientTurn,
+        focus: sunrise_client::widgets::Target,
+    ) -> bool {
+        if !self.has_control_down() || self.client.recipe_ui.0.overlay.is_some() {
+            return false;
+        }
+        let Some(book_type) = self.active_book(lp) else {
+            return false;
+        };
+        if !self.book_open(book_type)
+            || self.common.spectator(&lp.common)
+            || self.recipe_search_focused(lp)
+        {
+            return false;
+        }
+        let Some(batch) = self.batch_for_size() else {
+            return false;
+        };
+        self.refresh_book_view(lp, book_type);
+        let (xo, yo) = self.book_origin(lp, &batch);
+        let first = self.client.recipe_ui.0.page * 20;
+        for n in 0..20 {
+            let (x, y) = Self::button_pos(xo, yo, n);
+            if !focus
+                .rect
+                .iter()
+                .zip([x, y, 25.0, 25.0])
+                .all(|(a, b)| (a - b).abs() < 0.5)
+            {
+                continue;
+            }
+            let Some(button) = self.client.recipe_ui.0.view.buttons.get(first + n).cloned() else {
+                return false;
+            };
+            if button.entries.len() <= 1 {
+                return true;
+            }
+            self.open_overlay(&button, x, y, xo, yo);
+            return true;
+        }
+        false
+    }
+    /// `RecipeBookComponent.keyPressed`: the Repeat Recipe/Trade key (26.4) places
     /// the recipe clicked last again, key repeats included, as many as fit
     /// with Shift. The focused search box takes the key first.
     pub(in crate::game::client_side) fn recipe_book_key(
@@ -1438,8 +1497,9 @@ impl crate::game::ClientGame<'_> {
         lp: &mut crate::game::ClientTurn,
         key: winit::keyboard::KeyCode,
     ) -> bool {
-        use winit::keyboard::KeyCode;
-        if !matches!(key, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space) {
+        // 26.4 moved the repeat off Space and Enter onto its own key (R by default);
+        // a focused recipe button still takes Space and Enter as any button does.
+        if !self.repeat_recipe_trade(key) {
             return false;
         }
         let Some(book_type) = self.active_book(lp) else {
@@ -1737,6 +1797,11 @@ impl crate::game::ClientGame<'_> {
         &mut self,
         lp: &mut crate::game::ClientTurn,
     ) -> bool {
+        // The alternatives overlay takes Escape first, as a click outside it does.
+        if self.client.recipe_ui.0.overlay.is_some() {
+            self.client.recipe_ui.0.overlay = None;
+            return true;
+        }
         let Some(book_type) = self.active_book(lp) else {
             return false;
         };
@@ -1748,6 +1813,14 @@ impl crate::game::ClientGame<'_> {
         }
         self.close_narrow_book_in(lp, book_type, frame.size());
         true
+    }
+    /// Whether the alternatives overlay is open.
+    pub(in crate::game) fn recipe_overlay_open(&self) -> bool {
+        self.client.recipe_ui.0.overlay.is_some()
+    }
+    /// Close the alternatives overlay (Tab or Escape, as a click outside it does).
+    pub(in crate::game) fn close_recipe_overlay(&mut self) {
+        self.client.recipe_ui.0.overlay = None;
     }
     /// `RecipeBookComponent.tryPlaceRecipe`: false when the click is refused.
     pub(in crate::game) fn try_place(
@@ -2378,6 +2451,31 @@ impl crate::game::ClientGame<'_> {
         }
         let in_book = |n: Narratable, i: usize| n.key(key_of(&(group, i))).in_group(group);
         let ui = &self.client.recipe_ui.0;
+        if let Some(overlay) = &ui.overlay {
+            // The alternatives overlay takes the book's clicks and its
+            // narration: its entries, with their place and the hint that
+            // closes it.
+            if let Some(book) = ui.book.as_ref() {
+                let maxrow = if overlay.entries.len() <= 16 { 4 } else { 5 };
+                for (n, (entry, _)) in overlay.entries.iter().enumerate() {
+                    widgets::narratable(|| {
+                        let item = self.common.stack_hover_name(&book.entries[*entry].result);
+                        let x = overlay.x + 4.0 + 25.0 * (n % maxrow) as f32;
+                        let y = overlay.y + 5.0 + 25.0 * (n / maxrow) as f32;
+                        in_book(
+                            Narratable::recipe(item, false, [x, y, 24.0, 24.0])
+                                .recipe_grid(n % maxrow + 1, n / maxrow + 1)
+                                .hint(sunrise_client::screen_narrator::translate(
+                                    "narration.recipe.overlay_hint",
+                                    &[],
+                                )),
+                            100 + n,
+                        )
+                    });
+                }
+            }
+            return;
+        }
         let first = ui.page * 20;
         let shown = ui.view.buttons.iter().skip(first).take(20);
         if let Some(book) = ui.book.as_ref() {
@@ -2393,7 +2491,8 @@ impl crate::game::ClientGame<'_> {
                     let item = self.common.stack_hover_name(&stack);
                     let (x, y) = Self::button_pos(xo, yo, n);
                     in_book(
-                        Narratable::recipe(item, b.entries.len() > 1, [x, y, 25.0, 25.0]),
+                        Narratable::recipe(item, b.entries.len() > 1, [x, y, 25.0, 25.0])
+                            .recipe_grid(n % 5 + 1, n / 5 + 1),
                         n,
                     )
                 });
@@ -2444,11 +2543,46 @@ impl crate::game::ClientGame<'_> {
         });
         for n in 0..ui.view.tabs.len() {
             let (x, y) = self.tab_pos(xo, yo, n);
+            let index = (n + 1).to_string();
+            let total = ui.view.tabs.len().to_string();
+            let pos = tr("narrator.position.tab", &[&index, &total]);
             widgets::narratable(|| {
                 Narratable::button("", [x, y, 35.0, 27.0], true)
+                    .hint(pos.clone())
                     .key(key_of(&(group, "tab", n)))
                     .in_group(group)
             });
+        }
+        // The page buttons narrate the current page.
+        let pages = ui.view.buttons.len().div_ceil(20);
+        if pages > 1 {
+            let current = (ui.page + 1).to_string();
+            let total = pages.to_string();
+            let here = tr("gui.recipebook.page", &[&current, &total]);
+            if ui.page > 0 {
+                widgets::narratable(|| {
+                    Narratable::button(
+                        tr("gui.recipebook.previous_page", &[]),
+                        [xo + 38.0, yo + 137.0, 12.0, 17.0],
+                        true,
+                    )
+                    .hint(here.clone())
+                    .key(key_of(&(group, "page_previous")))
+                    .in_group(group)
+                });
+            }
+            if ui.page + 1 < pages {
+                widgets::narratable(|| {
+                    Narratable::button(
+                        tr("gui.recipebook.next_page", &[]),
+                        [xo + 93.0, yo + 137.0, 12.0, 17.0],
+                        true,
+                    )
+                    .hint(here.clone())
+                    .key(key_of(&(group, "page_next")))
+                    .in_group(group)
+                });
+            }
         }
     }
     pub(in crate::game) fn shift_down_or_ctrl(&self) -> bool {

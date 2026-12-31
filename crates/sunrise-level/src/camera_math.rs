@@ -655,7 +655,8 @@ pub fn modify_fov_based_on_death_or_fluid(
 ) -> f32 {
     if let Some(death_time) = dead {
         let duration = java_min(death_time as f32 + partial, 20.0);
-        fov /= (1.0 - 500.0 / (duration + 500.0)) * 2.0 + 1.0;
+        let factor = (1.0 - 500.0 / (duration + 500.0)) * 2.0 + 1.0;
+        fov /= lerp(effect_scale, 1.0, factor);
     }
     if matches!(fluid, CameraFluid::Lava | CameraFluid::Water) {
         fov *= lerp(effect_scale, 1.0, 0.857_142_87);

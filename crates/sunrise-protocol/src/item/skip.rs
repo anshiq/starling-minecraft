@@ -18,6 +18,7 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
         kind::GLIDER | kind::WAXED => Ok(()),
         // Components without a network codec go as their NBT.
         kind::INTANGIBLE_PROJECTILE
+        | kind::DISPENSE_BEHAVIOR
         | kind::MAP_DECORATIONS
         | kind::DEBUG_STICK_STATE
         | kind::RECIPES
@@ -79,7 +80,8 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
         kind::CONSUMABLE => {
             f32(r)?;
             varint(r)?;
-            sound(r)?;
+            // 26.4: the sound is optional.
+            optional(r, sound)?;
             boolean(r)?;
             list(r, consume_effect)
         }
@@ -364,14 +366,17 @@ fn tool(r: &mut Reader) -> Result<()> {
     varint(r)?;
     boolean(r)
 }
+/// Equippable: slot, optional equipSound, assetId, cameraOverlay, allowedEntities,
+/// dispensable, swappable, damageOnHurt, equipOnInteract, canBeSheared, optional
+/// shearingSound.
 fn equippable(r: &mut Reader) -> Result<()> {
     varint(r)?;
-    sound(r)?;
+    optional(r, sound)?;
     optional(r, ident)?;
     optional(r, ident)?;
     optional(r, holder_set)?;
     (0..5).try_for_each(|_| boolean(r))?;
-    sound(r)
+    optional(r, sound)
 }
 fn blocks_attacks(r: &mut Reader) -> Result<()> {
     f32(r)?;
@@ -413,4 +418,32 @@ fn firework_explosion(r: &mut Reader) -> Result<()> {
     list(r, i32)?;
     boolean(r)?;
     boolean(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matchers_read_the_optional_consumable_sound() {
+        // One exact matcher: consumable in 26.4's Consumable.STREAM_CODEC, 1.6 s, eat, a present
+        // sound holder 0, particles on, no effects; then no partial predicates.
+        let pinned = [
+            0x01,
+            kind::CONSUMABLE as u8,
+            0x3f,
+            0xcc,
+            0xcc,
+            0xcd,
+            0x01,
+            0x01,
+            0x01,
+            0x01,
+            0x00,
+            0x00,
+        ];
+        let mut r = Reader::new(&pinned);
+        component_matchers(&mut r).unwrap();
+        assert_eq!(r.remaining(), 0);
+    }
 }

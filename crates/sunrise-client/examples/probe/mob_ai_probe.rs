@@ -1085,6 +1085,7 @@ fn print(out: &mut String, t: i32, i: usize, (m, base, synced): &Row, player_dow
     let brain = sunrise_client::mobs::villager_brain::describe(m)
         .or_else(|| sunrise_client::mobs::warden_brain::describe(m))
         .or_else(|| sunrise_client::mobs::monster_brain::describe(m))
+        .or_else(|| sunrise_client::mobs::armadillo::describe(m))
         .or_else(|| sunrise_client::mobs::animal_brain::describe(m));
     if let Some((acts, mem)) = brain {
         let _ = write!(out, "\tact {acts}\tmem {mem}");

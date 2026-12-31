@@ -17,7 +17,9 @@ impl ClientGame<'_> {
     }
     /// `LevelEventHandler`'s break sound (level event 2001, which a client's predicted break
     /// also plays): the block's break sound at its centre, at `(volume + 1) / 2` and pitch × 0.8.
-    /// None for air, or when a part on the block cancels it (`play_break_sound`).
+    /// None for air, none when the block's sound set has no break sound (26.4's
+    /// `BlockSoundSet.breakSound` is optional, and the handler plays it only if present), or
+    /// when a part on the block cancels it (`play_break_sound`).
     pub fn play_break_sound(
         &mut self,
         lp: &mut crate::game::ClientTurn,
@@ -33,6 +35,9 @@ impl ClientGame<'_> {
         };
         let sound =
             self.selected_block_sound(&*lp, &view, pos, state, None, BlockSoundCause::Break);
+        if sound.event.as_str().is_empty() {
+            return;
+        }
         self.play_audio_on(
             lp,
             SoundSource::Blocks.index(),

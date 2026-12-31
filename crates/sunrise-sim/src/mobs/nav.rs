@@ -410,7 +410,8 @@ impl Mob {
         self.create_path_to(base, synced, w, p, reach)
     }
     /// `PathNavigation.moveTo(Path, speed)`: `trimPath` runs before the
-    /// node count is checked, so a path the trim empties is refused.
+    /// node count is checked, so a path the trim empties is refused; the
+    /// stuck check restarts only when the new path actually replaces the old one.
     pub fn nav_move_to_path(
         &mut self,
         base: &EntityBase,
@@ -422,8 +423,10 @@ impl Mob {
             self.ai.nav.path = None;
             return false;
         };
+        let mut replaced = false;
         if !path.same_as(self.ai.nav.path.as_ref()) {
             self.ai.nav.path = Some(path);
+            replaced = true;
         }
         if self.ai.nav.is_done() {
             return false;
@@ -433,10 +436,10 @@ impl Mob {
             return false;
         }
         self.ai.nav.speed_modifier = speed;
-        self.ai.nav.last_stuck_check = self.ai.nav.tick;
-        // getTempMobPos needs the world for ground navigation; position is close enough
-        // for the first stuck sample and is refreshed 100 ticks later.
-        self.ai.nav.last_stuck_pos = self.navigation_position(base);
+        if replaced {
+            self.ai.nav.last_stuck_check = self.ai.nav.tick;
+            self.ai.nav.last_stuck_pos = self.temp_mob_pos(base, w);
+        }
         true
     }
     /// `PathNavigation.moveTo(Path, speed)` for a path a mod computed
@@ -673,8 +676,13 @@ impl Mob {
                         && mob.z.floor() == pos.z.floor()
                 }
             };
-            if advance && let Some(p) = &mut self.ai.nav.path {
-                p.advance();
+            if advance {
+                if let Some(p) = &mut self.ai.nav.path {
+                    p.advance();
+                }
+                // `advancePath` restarts the stuck check at the mob's spot.
+                self.ai.nav.last_stuck_check = self.ai.nav.tick;
+                self.ai.nav.last_stuck_pos = mob;
             }
         }
         if let Some(path) = &self.ai.nav.path
@@ -721,11 +729,13 @@ impl Mob {
         let zd = (base.position().z - (f64::from(n.z) + 0.5)).abs();
         let max = f64::from(self.ai.nav.max_distance_to_waypoint);
         let close = xd < max && zd < max && yd < vertical;
-        if (close
-            || Navigation::can_cut_corner(n.kind) && self.should_target_next_node(base, w, mob_pos))
-            && let Some(p) = &mut self.ai.nav.path
-        {
+        let advanced = close
+            || Navigation::can_cut_corner(n.kind) && self.should_target_next_node(base, w, mob_pos);
+        if advanced && let Some(p) = &mut self.ai.nav.path {
             p.advance();
+            // `advancePath` restarts the stuck check at the mob's spot.
+            self.ai.nav.last_stuck_check = self.ai.nav.tick;
+            self.ai.nav.last_stuck_pos = mob_pos;
         }
         self.do_stuck_detection(w, mob_pos);
     }
@@ -1358,7 +1368,9 @@ mod supplied_path_tests {
                 m.mob
                     .nav_move_to_supplied(&m.base, m.synced.read(), w, &nodes, 0.5)
             );
-            for _ in 0..=100 {
+            // The first node is reached at once and `advancePath` restarts
+            // the stuck check then, so it fires on the 102nd tick.
+            for _ in 0..=101 {
                 m.mob.nav_tick(&m.base, m.synced.read(), w);
             }
             assert!(m.ai.nav.stuck, "the 100-tick check found no progress");

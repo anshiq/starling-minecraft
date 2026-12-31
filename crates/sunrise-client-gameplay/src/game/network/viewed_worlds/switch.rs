@@ -48,7 +48,8 @@ impl ClientGame<'_> {
             self.enter_remote_dimension_with_roles(lp, &p.spawn, entry, reason, Some(None));
             return;
         };
-        self.keep_as_viewed(lp, travel.slot, travel.entered.columns, p.spawn.seed);
+        // 26.4's spawn info has no seed: its chunks hold their biomes zoomed.
+        self.keep_as_viewed(lp, travel.slot, travel.entered.columns, 0);
         self.enter_remote_dimension_with_roles(
             lp,
             &p.spawn,
