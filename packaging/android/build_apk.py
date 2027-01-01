@@ -47,8 +47,8 @@ VARIANTS = {"dev": (DEV_SUFFIX, " Dev"), "preview": (".preview", " Preview")}
 # versions (docs/fork-release.md). The update prompt compares TL_VERSION_NAME with the tag.
 TL_APPLICATION_ID = "io.github.anshiq.starlingtl"
 TL_LABEL = "Starling TL (Unofficial)"
-TL_VERSION_NAME = "0.9.4-tl.1"
-TL_VERSION_CODE = 2
+TL_VERSION_NAME = "0.9.4-tl.2"
+TL_VERSION_CODE = 3
 VERSION_NAME = "0.9.4"
 VERSION_CODE = 19
 MIN_SDK = 26  # AAudio (cpal)
