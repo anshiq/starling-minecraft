@@ -1,10 +1,12 @@
-//! The debug keys in the game (26.3 `KeyboardHandler.keyPress`,
+//! The debug keys in the game (26.4 `KeyboardHandler.keyPress`,
 //! `handleDebugKeys` and `tick`): F3 combinations, F3+Escape, the held
 //! debug-crash keys, and the debug renderers they switch on.
 use super::Screen;
 use std::time::{Duration, Instant};
 use sunrise_client::{
+    debug_entries::Status,
     debug_keys::{CrashNotice, DebugAction, DebugHost, KeyAction, OpenScreen},
+    debug_layout::{Displayer, Fact, Group},
     debug_overlay,
     gizmos::Gizmos,
     hud::HudBatch,
@@ -75,6 +77,16 @@ impl DebugHost for Host<'_, '_> {
 
 #[cfg(feature = "client")]
 impl crate::game::ClientGame<'_> {
+    /// `DebugScreenOverlay.showLightmapTexture`.
+    fn lightmap_shown(&self) -> bool {
+        self.client.debug_entries.0.enabled(
+            &self.client.registered_debug_entries.0,
+            "lightmap_texture",
+            self.client.debug,
+            self.reduced_debug_info(),
+        )
+    }
+
     /// `DebugScreenEntryList.setOverlayVisible`: rebuild on each visibility transition.
     fn set_debug_overlay(&mut self, visible: bool) {
         if self.client.debug != visible {
@@ -383,7 +395,11 @@ impl crate::game::ClientGame<'_> {
                     if remote { "Bandwidth + Ping" } else { "Ping" },
                     c.network
                 ),
-                chart("key.debug.lightmapTexture", "Lightmap", c.lightmap),
+                chart(
+                    "key.debug.lightmapTexture",
+                    "Lightmap",
+                    self.lightmap_shown()
+                ),
             ),
             format!("To edit: press {}", key("key.debug.debugOptions")),
         ]
@@ -421,9 +437,10 @@ impl crate::game::ClientGame<'_> {
         size: [u32; 2],
     ) {
         if !self.debug_overlay_visible() {
+            self.client.debug_columns.borrow_mut().clear();
             // Nothing reads the server's lines now: it stops computing them each tick.
             if let Some(server) = &self.client.integrated {
-                server.request_debug(None);
+                server.request_debug(None, false);
             }
             return;
         }
@@ -465,17 +482,29 @@ impl crate::game::ClientGame<'_> {
             self.client.settings.force_unicode,
             [batch.width as i32, batch.height as i32],
         );
-        let mut d = debug_overlay::Displayer::default();
+        let mut d = Displayer::default();
         self.debug_entry_lines(lp, &mut d, size.map(|v| v as i32));
         // The chart keys and the charts only while the overlay is open.
-        let footer = if self.client.debug {
-            self.debug_chart_lines().to_vec()
-        } else {
-            Vec::new()
-        };
-        let (left, right) = d.columns(&footer);
+        if self.client.debug {
+            d.lines(Group::Help, self.debug_chart_lines());
+        }
         let atlas = &self.client.gui.atlas;
-        let mut draws = debug_overlay::draw(&atlas.font, [&left, &right], scale, width);
+        let entries = (
+            self.client.debug_entries.0.enabled_version(),
+            self.client.debug,
+            self.reduced_debug_info(),
+        );
+        let mut draws = vec![hud_layout::GuiDraw::Push(vec![hud_layout::PoseOp::Scale(
+            scale, scale,
+        )])];
+        draws.extend(self.client.debug_columns.borrow_mut().extract(
+            d,
+            entries,
+            &|t| atlas.font.width_text(t) as i32,
+            width,
+            height,
+        ));
+        draws.push(hud_layout::GuiDraw::Pop);
         if self.client.debug {
             let charts = self.client.debug_charts.draw(
                 &atlas.font,
@@ -489,9 +518,6 @@ impl crate::game::ClientGame<'_> {
                 scale, scale,
             )]));
             draws.extend(charts);
-            if let Some(pixels) = lightmap {
-                draws.extend(sunrise_client::debug_chart::lightmap(pixels, width, height));
-            }
             draws.push(hud_layout::GuiDraw::Pop);
         }
         hud_layout::paint(batch, atlas, &draws);
@@ -501,11 +527,11 @@ impl crate::game::ClientGame<'_> {
             .store(now, layout, &batch.vertices[first_vertex..]);
         area.finish(batch);
     }
-    /// Whether F3's lightmap chart (F3+4) is on screen: the overlay drawn, open and charting
-    /// the lightmap. Only then does the renderer read a pack-drawn light texture back for it
-    /// (`Renderer::set_lightmap_readback`).
+    /// Whether F3's lightmap (its `lightmap_texture` entry, F3+4) is on screen: the overlay
+    /// drawn with the entry enabled. Only then does the renderer read a pack-drawn light texture
+    /// back for it (`Renderer::set_lightmap_readback`).
     pub fn debug_shows_lightmap(&self) -> bool {
-        self.debug_overlay_visible() && self.client.debug && self.client.debug_charts.lightmap
+        self.debug_overlay_visible() && self.lightmap_shown()
     }
     /// Whether the overlay is listing GPU pass times (its `system_specs` lines), the only reason
     /// it has to time passes.
@@ -537,7 +563,7 @@ impl crate::game::ClientGame<'_> {
     pub(in crate::game::client_side) fn debug_fps_line(
         &self,
         lp: &crate::game::ClientTurn,
-        d: &mut debug_overlay::Displayer,
+        d: &mut Displayer,
     ) {
         let (limit, cap) = self.framerate_limit_and_cap(lp);
         let present = self
@@ -621,91 +647,81 @@ impl crate::game::ClientGame<'_> {
         true
     }
     /// `DebugEntrySimplePerformanceImpactors`.
-    pub(in crate::game::client_side) fn debug_performance_lines(
-        &self,
-        d: &mut debug_overlay::Displayer,
-    ) {
+    pub(in crate::game::client_side) fn debug_performance_lines(&self, d: &mut Displayer) {
         let s = &self.client.settings;
-        d.line(format!(
-            "{}{}B: {}",
-            if s.improved_transparency {
-                "improved-transparency "
-            } else {
-                ""
-            },
-            match self.effective_clouds() {
-                "false" => "",
-                "fast" => "fast-clouds ",
-                _ => "fancy-clouds ",
-            },
-            s.biome_blend
-        ));
-        d.line("Filtering: None");
-        d.line(format!(
-            "Terrain Rendering: {}",
-            if self
+        let on = |on: bool| Fact::default().value(if on { "On" } else { "Off" });
+        let mut fact = |name: &str, value: Fact| d.fact(Group::PerformanceImpactors, name, value);
+        fact("OIT", on(s.improved_transparency));
+        let clouds = match self.effective_clouds() {
+            "false" => "Off",
+            "fast" => "Fast",
+            _ => "Fancy",
+        };
+        fact("Clouds", Fact::default().value(clouds));
+        fact("Biome Blend", Fact::default().value(s.biome_blend));
+        fact("Filtering", Fact::default().value("None"));
+        fact(
+            "Multi-draw",
+            on(self
                 .client
                 .renderer
                 .0
                 .as_ref()
-                .is_some_and(|r| r.multi_draw)
-            {
-                "multidrawindirect"
-            } else {
-                "naive"
-            }
-        ));
+                .is_some_and(|r| r.multi_draw)),
+        );
     }
     /// `DebugEntrySystemSpecs` (no Java line: Sunrise has no JVM).
     pub(in crate::game::client_side) fn debug_system_lines(
         &self,
-        d: &mut debug_overlay::Displayer,
+        d: &mut Displayer,
         framebuffer: [i32; 2],
     ) {
         if let Some(r) = self.client.renderer.0.as_ref() {
-            d.group(
-                "system",
-                [format!(
-                    "CPU: {}",
-                    DEBUG_CPU.get_or_init(sunrise_level::crash::cpu)
-                )],
-            );
+            let cpu = DEBUG_CPU.get_or_init(sunrise_level::crash::cpu);
+            d.fact(Group::SystemSpecs, "CPU", Fact::default().value(cpu));
             let info = &r.info;
-            d.group(
-                "system",
-                [format!(
-                    "Display: {}x{} ({})",
-                    framebuffer[0],
-                    framebuffer[1],
-                    // Metal adapters report no PCI vendor.
-                    if info.vendor == 0 && info.backend == wgpu::Backend::Metal {
-                        "Apple".into()
-                    } else {
-                        debug_overlay::vendor_name(info.vendor)
-                    }
-                )],
-            );
+            // Metal adapters report no PCI vendor.
+            let vendor = if info.vendor == 0 && info.backend == wgpu::Backend::Metal {
+                "Apple".into()
+            } else {
+                debug_overlay::vendor_name(info.vendor)
+            };
+            let display = Fact::default()
+                .value(framebuffer[0])
+                .text("x")
+                .value(framebuffer[1])
+                .text(" (")
+                .value(vendor)
+                .text(")");
+            d.fact(Group::SystemSpecs, "Display", display);
             if let Some(w) = self.client.window.0.as_ref() {
                 let density = w.scale_factor();
                 let logical = winit::dpi::PhysicalSize::new(framebuffer[0], framebuffer[1])
                     .to_logical::<f64>(density);
-                d.group(
-                    "system",
-                    [format!(
-                        "Window: {}x{} ({}x pixel density)",
-                        logical.width.round() as i32, // java-math: debug overlay text
-                        logical.height.round() as i32, // java-math: debug overlay text
-                        sunrise_core::java_number::format_fixed2(f64::from(density as f32))
-                    )],
-                );
+                let window = Fact::default()
+                    .value(logical.width.round() as i32) // java-math: debug overlay text
+                    .text("x")
+                    .value(logical.height.round() as i32) // java-math: debug overlay text
+                    .text(" (")
+                    .value(sunrise_core::java_number::format_fixed2(f64::from(
+                        density as f32,
+                    )))
+                    .text("x pixel density)");
+                d.fact(Group::SystemSpecs, "Window", window);
             }
-            // Dynamic Resolution's scale, which moves on its own.
+            // Sunrise's own: Dynamic Resolution's scale, which moves on its own.
             if self.client.settings.sunrise.dynamic_resolution {
                 let scale = super::frame_autotune::world_scale(
                     &self.client.settings.sunrise,
                     &self.client.dynamic_resolution,
                 );
-                d.group("system", [format!("Resolution Scale: {scale}% (dynamic)")]);
+                d.fact(
+                    Group::SystemSpecs,
+                    "Resolution Scale",
+                    Fact::default()
+                        .value(format_args!("{scale}%"))
+                        .text(" (dynamic)"),
+                );
             }
             let kind = match info.device_type {
                 wgpu::DeviceType::IntegratedGpu => " (iGPU)",
@@ -715,8 +731,8 @@ impl crate::game::ClientGame<'_> {
                 wgpu::DeviceType::Other => "",
             };
             let driver = format!("{} {}", info.driver, info.driver_info);
-            d.group(
-                "system",
+            d.lines(
+                Group::SystemSpecs,
                 [
                     format!("{}{kind}", info.name),
                     format!(
@@ -729,53 +745,65 @@ impl crate::game::ClientGame<'_> {
                 ],
             );
         }
-        // Sunrise's own: HDR's output while the setting is on, under the GPU (a group of its
-        // own would move others to the other column).
+        // Sunrise's own: HDR's output while the setting is on, under the GPU.
         if let Some(r) = self.client.renderer.0.as_ref()
             && r.output().requests_hdr(self.client.settings.sunrise.hdr)
         {
-            d.group("system", [r.hdr_line()]);
+            d.lines(Group::SystemSpecs, [r.hdr_line()]);
         }
     }
     /// `DebugEntryTps` for local and remote connections.
     pub(in crate::game::client_side) fn debug_tps_line(
         &self,
         lp: &crate::game::ClientTurn,
-        d: &mut debug_overlay::Displayer,
+        d: &mut Displayer,
     ) {
-        if lp.common.pl.player.is_some() {
-            use sunrise_core::java_number::format_fixed;
-            let [tx, rx] = self
-                .client
-                .debug_charts
-                .packet_rates
-                .map(|n| format_fixed(f64::from(n), 0));
-            let (target, status) = if self.common.clock.sprinting() {
-                ("-".to_owned(), " (sprinting)")
-            } else {
-                let target = format_fixed(f64::from(1000.0 / self.common.clock.rate()), 1);
-                let status = if self.common.clock.stepping() {
-                    " (frozen - stepping)"
-                } else if self.common.clock.frozen() {
-                    " (frozen)"
-                } else {
-                    ""
-                };
-                (target, status)
-            };
-            if let Some(server) = &self.client.integrated {
-                let tick_ms = server.smoothed_tick_ms();
-                d.line(format!(
-                    "Integrated server @ {}/{target} ms{status}, {tx} tx, {rx} rx",
-                    format_fixed(f64::from(tick_ms), 1),
-                ));
-            } else if let Some(remote) = &self.client.remote {
-                d.line(format!(
-                    "\"{}\" server{status}, {tx} tx, {rx} rx",
-                    remote.brand
-                ));
-            }
+        if lp.common.pl.player.is_none() {
+            return;
         }
+        use sunrise_core::java_number::format_fixed;
+        let [tx, rx] = self
+            .client
+            .debug_charts
+            .packet_rates
+            .map(|n| format_fixed(f64::from(n), 0));
+        let (target, status) = if self.common.clock.sprinting() {
+            ("-".to_owned(), "sprinting")
+        } else {
+            let target = format_fixed(f64::from(1000.0 / self.common.clock.rate()), 1);
+            let status = if self.common.clock.stepping() {
+                "frozen - stepping"
+            } else if self.common.clock.frozen() {
+                "frozen"
+            } else {
+                ""
+            };
+            (target, status)
+        };
+        let mut server = if let Some(server) = &self.client.integrated {
+            let tick_ms = format_fixed(f64::from(server.smoothed_tick_ms()), 1);
+            Fact::default()
+                .value("Integrated")
+                .text(" @ ")
+                .value(tick_ms)
+                .text("/")
+                .value(target)
+                .text(" ms")
+        } else if let Some(remote) = &self.client.remote {
+            Fact::default().text("\"").value(&remote.brand).text("\"")
+        } else {
+            return;
+        };
+        if !status.is_empty() {
+            server = server.text(" (").value(status).text(")");
+        }
+        d.fact(Group::Misc, "Server", server);
+        let packets = Fact::default()
+            .value(tx)
+            .text(" tx, ")
+            .value(rx)
+            .text(" rx");
+        d.fact(Group::Misc, "Packets", packets);
     }
     /// `KeyMapping.getTranslatedKeyMessage`.
     fn key_text(&self, mapping: &str) -> Text {
@@ -1012,9 +1040,20 @@ impl crate::game::ClientGame<'_> {
                 true
             }
             DebugAction::LightmapTexture => {
-                let mut visible = self.client.debug;
-                self.client.debug_charts.toggle_lightmap(&mut visible);
-                self.set_debug_overlay(visible);
+                // `DebugScreenOverlay.toggleLightmapTexture`.
+                let enable = !self.lightmap_shown();
+                let status = if enable {
+                    Status::InOverlay
+                } else {
+                    Status::Never
+                };
+                self.client
+                    .debug_entries
+                    .0
+                    .set_status("lightmap_texture", status);
+                if enable {
+                    self.set_debug_overlay(true);
+                }
                 true
             }
             // Other title submenus still need their own interruption/close policy.
@@ -1804,20 +1843,23 @@ impl DebugQuery {
     }
 }
 
-/// `DebugEntryChunkGeneration`'s `lastPos` and `result`: F3's `Density` line is sampled again
+/// The chunk generation facts, by name.
+type DebugFacts = Vec<(String, String)>;
+
+/// `DebugEntryChunkGeneration`'s `lastPos` and `result`: F3's density facts are sampled again
 /// only when the feet block or the dimension changes. Vanilla adds the group only inside its
 /// server-level branch, so with no generator (a remote server, a LAN world joined, the server
 /// thread not there yet) nothing is drawn and nothing of the last world is kept.
 #[derive(Default)]
-pub(in crate::game) struct DensityCache(Option<(&'static str, [i32; 3], Option<String>)>);
+pub(in crate::game) struct DensityCache(Option<(&'static str, [i32; 3], DebugFacts)>);
 impl DensityCache {
-    /// The line to draw; `sample` is `None` without a generator.
-    pub(in crate::game::client_side) fn line(
+    /// The generator's facts to draw; `None` (and `sample` is `None`) without a generator.
+    pub(in crate::game::client_side) fn facts(
         &mut self,
         dim: &'static str,
         feet: [i32; 3],
-        sample: Option<impl FnOnce() -> Option<String>>,
-    ) -> Option<&str> {
+        sample: Option<impl FnOnce() -> DebugFacts>,
+    ) -> Option<&[(String, String)]> {
         let Some(sample) = sample else {
             self.0 = None;
             return None;
@@ -1829,7 +1871,7 @@ impl DensityCache {
         {
             self.0 = Some((dim, feet, sample()));
         }
-        self.0.as_ref().and_then(|(_, _, line)| line.as_deref())
+        self.0.as_ref().map(|(_, _, facts)| facts.as_slice())
     }
     /// Another world: its generator, not the last one's line.
     pub(in crate::game::client_side) fn clear(&mut self) {
@@ -1873,10 +1915,9 @@ mod tests {
         mod_platform::testing::with_mods(mods.into(), || {
             crate::game::native_entity_refs::tests::with_client_game(|game| {
                 let line = |game: &mut crate::game::ClientGame<'_>| {
-                    let mut d = debug_overlay::Displayer::default();
+                    let mut d = Displayer::default();
                     game.with_here(|game, lp| game.debug_fps_line(lp, &mut d));
-                    let (left, _) = d.columns(&[]);
-                    left.into_iter().next().unwrap()
+                    d.priority_lines().into_iter().next().unwrap()
                 };
                 let vanilla = line(game);
                 assert!(!game.set_debug_fps_text(Some("outside")));
@@ -1924,47 +1965,29 @@ mod tests {
     }
 
     #[test]
-    fn the_density_line_is_sampled_when_the_block_or_the_dimension_changes() {
+    fn the_density_facts_are_sampled_when_the_block_or_the_dimension_changes() {
         let mut cache = DensityCache::default();
         let samples = std::cell::Cell::new(0);
         let at = |cache: &mut DensityCache, dim, feet, present: bool| {
             let sample = || {
                 samples.set(samples.get() + 1);
-                Some(format!("Density {}", samples.get()))
+                vec![("Final Density".to_owned(), samples.get().to_string())]
             };
             cache
-                .line(dim, feet, if present { Some(sample) } else { None })
-                .map(str::to_owned)
+                .facts(dim, feet, present.then_some(sample))
+                .and_then(|facts| facts.first().map(|f| f.1.clone()))
         };
         // Standing still draws the first sample again and again.
-        assert_eq!(
-            at(&mut cache, "o", [0, 70, 0], true).as_deref(),
-            Some("Density 1")
-        );
-        assert_eq!(
-            at(&mut cache, "o", [0, 70, 0], true).as_deref(),
-            Some("Density 1")
-        );
+        assert_eq!(at(&mut cache, "o", [0, 70, 0], true).as_deref(), Some("1"));
+        assert_eq!(at(&mut cache, "o", [0, 70, 0], true).as_deref(), Some("1"));
         // A new block, then a new dimension at the same block, sample again.
-        assert_eq!(
-            at(&mut cache, "o", [1, 70, 0], true).as_deref(),
-            Some("Density 2")
-        );
-        assert_eq!(
-            at(&mut cache, "n", [1, 70, 0], true).as_deref(),
-            Some("Density 3")
-        );
+        assert_eq!(at(&mut cache, "o", [1, 70, 0], true).as_deref(), Some("2"));
+        assert_eq!(at(&mut cache, "n", [1, 70, 0], true).as_deref(), Some("3"));
         // No generator: nothing is drawn, nothing is kept, even on the same block.
         assert_eq!(at(&mut cache, "n", [1, 70, 0], false), None);
-        assert_eq!(
-            at(&mut cache, "n", [1, 70, 0], true).as_deref(),
-            Some("Density 4")
-        );
+        assert_eq!(at(&mut cache, "n", [1, 70, 0], true).as_deref(), Some("4"));
         // Another world clears it too.
         cache.clear();
-        assert_eq!(
-            at(&mut cache, "n", [1, 70, 0], true).as_deref(),
-            Some("Density 5")
-        );
+        assert_eq!(at(&mut cache, "n", [1, 70, 0], true).as_deref(), Some("5"));
     }
 }

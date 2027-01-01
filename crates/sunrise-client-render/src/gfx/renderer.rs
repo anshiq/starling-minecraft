@@ -619,6 +619,9 @@ pub struct Renderer {
     /// in GPU frames (`gpu_culling`) they are the newest GPU frame's whose counts came back,
     /// a frame or a few earlier (`stats_lag`).
     pub drawn_sections: usize,
+    /// The camera, render distance and view the last world draw culled sections with
+    /// (`section_columns`).
+    pub(crate) section_view: Option<(DVec3, i32, Frustum)>,
     pub section_draws: usize,
     pub section_draw_calls: usize,
     /// `draw_frame`'s frames past its early returns, and the one whose statistics are shown.

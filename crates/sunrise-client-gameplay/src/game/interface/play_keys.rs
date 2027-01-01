@@ -207,7 +207,7 @@ impl crate::game::ClientGame<'_> {
                     }
                     "key.otherPlayers" => {
                         let message = sunrise_game_data::text::Text::translate(
-                            "multiplayer.socialInteractions.not_available",
+                            "multiplayer.other_players.not_available",
                             &[],
                         );
                         self.client.titles.set_overlay(message.clone(), false);

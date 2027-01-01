@@ -2853,6 +2853,7 @@ impl Renderer {
             acquire_validation_failures: 0,
             surface_unconfigured: false,
             drawn_sections: 0,
+            section_view: None,
             section_draws: 0,
             section_draw_calls: 0,
             frame_serial: 0,

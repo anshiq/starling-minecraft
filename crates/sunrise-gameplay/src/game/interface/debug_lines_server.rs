@@ -1,17 +1,19 @@
 use crate::game::ServerGame;
 use sunrise_gameplay_common::game::debug_lines::{
-    ServerDebug, debug_entity_count, debug_entity_sections,
+    LOAD_MAP_RADIUS, ServerDebug, debug_entity_count, debug_entity_sections,
 };
 use sunrise_world::heightmap::HeightmapType;
 
 impl ServerGame<'_> {
     /// The server thread's half of the debug entries, in the level of
     /// `dim` while it is in place: the server chunk's heightmaps, the local
-    /// difficulty, the last spawn state and the chunk source's counts.
+    /// difficulty, the last spawn state and the chunk source's counts, and with `load_map`
+    /// the chunk statuses around the feet (`ChunkLoadStatusView`).
     pub(in crate::game) fn server_debug_lines(
         &self,
         lp: &crate::game::server_side::ServerTurn,
         feet: [i32; 3],
+        load_map: bool,
     ) -> ServerDebug {
         let [x, y, z] = feet;
         let key = (x >> 4, z >> 4);
@@ -44,7 +46,13 @@ impl ServerGame<'_> {
             entities,
             debug_entity_sections(lp.common.lv.store.view()),
         ));
+        let radius = if load_map { LOAD_MAP_RADIUS } else { -1 };
+        let load_map = (-radius..=radius)
+            .flat_map(|dx| (-radius..=radius).map(move |dz| (key.0 + dx, key.1 + dz)))
+            .map(|(x, z)| lp.lv.streaming.latest_status(&lp.common.lv.world, x, z))
+            .collect();
         ServerDebug {
+            load_map,
             heights,
             difficulty,
             spawn_counts,

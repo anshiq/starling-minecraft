@@ -1,4 +1,4 @@
-//! The F3 overlay's text entries (26.3 `DebugEntry*`): what each enabled
+//! The F3 overlay's text entries (26.4 `DebugEntry*`): what each enabled
 //! entry of `debug-profile.json` reports to the `DebugScreenDisplayer`, in
 //! `DebugScreenEntryList.rebuildCurrentList`'s order (by identifier). The
 //! entries that read the server's level ask the integrated server for their
@@ -10,7 +10,8 @@ use sunrise_sim::store::{column::OccupantKey, entity_store::StoreView};
 pub const LOOKING_AT_RANGE: f64 = 20.0;
 
 /// The entries whose lines come from the server thread.
-pub const SERVER_ENTRIES: [&str; 4] = [
+pub const SERVER_ENTRIES: [&str; 5] = [
+    "chunk_load_status",
     "chunk_source_stats",
     "entity_spawn_counts",
     "heightmap",
@@ -19,14 +20,19 @@ pub const SERVER_ENTRIES: [&str; 4] = [
 
 /// What the server thread reports for the window's player
 /// (`DebugScreenOverlay.getServerChunk` and its `ServerLevel`).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ServerDebug {
     /// The server chunk's heightmaps at the feet (`keepAfterWorldgen`).
     pub heights: Option<[i32; 4]>,
     pub difficulty: Option<f32>,
     pub spawn_counts: Option<(i32, [i32; 8])>,
     pub chunks: Option<(usize, usize, usize)>,
+    /// `ChunkLoadStatusView` of [`LOAD_MAP_RADIUS`] around the feet, when asked for, x-major.
+    pub load_map: Vec<Option<sunrise_level::level_loading::Status>>,
 }
+
+/// `16 + ChunkLevel.RADIUS_AROUND_FULL_CHUNK`, the radius of the chunk load map.
+pub const LOAD_MAP_RADIUS: i32 = 27;
 
 /// `Level.getEntityCount`: the live entities in `view`.
 pub fn debug_entity_count<O: OccupantKey>(view: StoreView<'_, O>) -> usize {

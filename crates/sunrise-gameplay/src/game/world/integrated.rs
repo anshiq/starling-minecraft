@@ -418,10 +418,10 @@ impl crate::game::ServerGame<'_> {
             return;
         };
         let want = serving.flags.debug_at.lock().ok().and_then(|w| *w);
-        if let Some((at, feet)) = want
+        if let Some((at, feet, load_map)) = want
             && at == dim
         {
-            let lines = self.server_debug_lines(lp, feet);
+            let lines = self.server_debug_lines(lp, feet, load_map);
             if let Ok(mut debug) = serving.flags.debug.lock() {
                 *debug = (debug.0.wrapping_add(1), lines);
             }

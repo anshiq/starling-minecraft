@@ -66,17 +66,22 @@ impl Integrated {
     pub fn smoothed_tick_ms(&self) -> f32 {
         f32::from_bits(self.flags.smoothed_tick_ms.load(Ordering::Relaxed))
     }
-    /// Asks for the debug entries' server lines at `at`, or stops asking.
-    pub(in crate::game) fn request_debug(&self, at: Option<(Dim, [i32; 3])>) {
+    /// Asks for the debug entries' server lines at `at`, or stops asking; `load_map` for the
+    /// chunk statuses around it too.
+    pub(in crate::game) fn request_debug(&self, at: Option<(Dim, [i32; 3])>, load_map: bool) {
         if let Ok(mut want) = self.flags.debug_at.lock() {
-            *want = at;
+            *want = at.map(|(dim, feet)| (dim, feet, load_map));
         }
     }
     /// The debug entries' server lines of the last tick.
     pub(in crate::game) fn debug(
         &self,
     ) -> (u64, sunrise_gameplay_common::game::debug_lines::ServerDebug) {
-        self.flags.debug.lock().map(|d| *d).unwrap_or_default()
+        self.flags
+            .debug
+            .lock()
+            .map(|d| (*d).clone())
+            .unwrap_or_default()
     }
     /// `MinecraftServer.isCurrentlySaving`.
     pub fn is_saving(&self) -> bool {

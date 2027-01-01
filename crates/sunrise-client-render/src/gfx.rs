@@ -139,6 +139,46 @@ use section_fade::{FadeInputs, compiled_and_visible, section_instance, section_v
 #[doc(hidden)]
 pub use section_upload::section_in_eye_view;
 pub use sunrise_render_core::SectionKey;
+/// What `Renderer::section_columns` answers with.
+pub struct SectionColumns {
+    /// The camera's column.
+    pub center: (i32, i32),
+    /// The render distance in chunks.
+    pub radius: i32,
+    /// The columns with a mesh, and whether one of their sections was in view.
+    pub meshed: FxHashMap<(i32, i32), bool>, // LOOKUP
+}
+impl Renderer {
+    /// The section columns meshed around the camera of the last world draw, and whether one
+    /// of their sections was in its view (`DebugEntryChunkSectionStatus`).
+    pub fn section_columns(&self) -> Option<SectionColumns> {
+        let (camera, radius, view) = self.section_view.as_ref()?;
+        let column = |k: &SectionKey| (k.0, k.2);
+        let mut meshed: FxHashMap<(i32, i32), bool> = self // LOOKUP
+            .sections
+            .iter()
+            .map(|(key, ..)| (column(&key), false))
+            .collect();
+        let mut visible = Vec::new();
+        self.sections.visible(
+            *camera,
+            *radius,
+            view,
+            |k| self.occlusion.contains(k),
+            |_, _| false,
+            &mut visible,
+        );
+        meshed.extend(visible.iter().map(|v| (column(&v.key), true)));
+        Some(SectionColumns {
+            center: (
+                (camera.x.floor() as i32) >> 4,
+                (camera.z.floor() as i32) >> 4,
+            ),
+            radius: *radius,
+            meshed,
+        })
+    }
+}
 pub use view::{View, ViewSet, cull_fov, cull_frustum};
 
 /// Whether Translucent Batching is offered (`graphics::offer_translucent_batching`): where

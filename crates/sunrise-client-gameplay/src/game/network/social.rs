@@ -73,15 +73,18 @@ impl crate::game::ClientGame<'_> {
             self.capture(lp, true);
         }
     }
-    /// The page's rows, sorted and filtered as `SocialInteractionsPlayerList` does.
+    /// `SocialInteractionsScreen.showPage`: the current tab and its search results.
     pub(in crate::game::client_side) fn social_view(
         &mut self,
         lp: &mut crate::game::ClientTurn,
     ) -> SocialView {
-        let (players, me) = self.social_players(lp);
+        let (mut players, me) = self.social_players(lp);
         for p in &players {
             self.client.social.names.insert(p.uuid, p.name.clone());
         }
+        // `SocialInteractionsPlayerList.addOnlinePlayers` and `countAllPlayersExceptMe`
+        // leave out the local player, even before anyone else has joined.
+        players.retain(|p| p.uuid != me);
         let hidden = self.client.social.hidden.clone();
         let search = self.client.social.search.value.to_lowercase();
         let mut entries: Vec<Entry> = Vec::new();
@@ -121,21 +124,14 @@ impl crate::game::ClientGame<'_> {
             });
         }
         social_screen::sort_entries(&mut entries);
-        let count = players.len();
-        let server = self.social_server_name();
-        let key = if count > 1 {
-            "gui.socialInteractions.server_label.multiple"
-        } else {
-            "gui.socialInteractions.server_label.single"
-        };
-        let args = [Text::literal(server), Text::literal(count.to_string())];
         let max = social_screen::max_scroll(self.gui_size().1, entries.len());
         self.client.social.scroll = self.client.social.scroll.clamp(0.0, max);
         SocialView {
             page,
             search: self.client.social.search.value.clone(),
             entries,
-            server_label: Text::translate(key, &args),
+            server_name: self.social_server_name(),
+            other_players: players.len(),
             scroll: self.client.social.scroll,
         }
     }
@@ -155,7 +151,7 @@ impl crate::game::ClientGame<'_> {
         self.flush_skin_slots();
         let view = self.social_view(lp);
         sunrise_client::widgets::begin_screen(|| {
-            sunrise_client::widgets::ScreenInfo::new("social", social_screen::TITLE)
+            sunrise_client::widgets::ScreenInfo::new("social", view.title().plain())
         });
         social_screen::draw_background(batch, &self.client.gui.atlas, true);
         self.draw_screen_phase(
@@ -250,11 +246,11 @@ impl crate::game::ClientGame<'_> {
                 } else {
                     self.client.social.hidden.remove(&id);
                 }
-                // `PlayerEntry.onHiddenOrShown`: a line in the chat, and the narrator says it.
+                // `PlayerOptionsScreen.muteOrUnmute`: a line in the chat, and the narrator says it.
                 let key = if hiding {
-                    "gui.socialInteractions.hidden_in_chat"
+                    "gui.player_options.mute.feedback"
                 } else {
-                    "gui.socialInteractions.shown_in_chat"
+                    "gui.player_options.unmute.feedback"
                 };
                 let line = Text::translate(key, &[Text::literal(name)]);
                 self.say_system_now(&line);

@@ -149,9 +149,9 @@ impl crate::RegisterDebugRenderersEvent<'_> {
 }
 
 /// The group a debug entry's lines join (`DebugScreenDisplayer.addToGroup`): one of vanilla's
-/// or one named by the mod. Each group's lines stay together, the groups in the order their
-/// first lines were added, split half into the left column and half into the right with a blank
-/// line after each, as vanilla splits them.
+/// or one named by the mod. Each group's lines stay together under the group's title (a mod's
+/// group is titled by its identifier), and each group keeps the screen column it was last drawn
+/// in, as vanilla 26.4 lays them out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 // exhaustive: vanilla's debug screen text groups and a mod's own, matched without a wildcard
 #[derive(sunrise_mod_api_macros::Wire)]

@@ -2,6 +2,7 @@
 //! what each F3 line block and debug renderer is, whether it shows always,
 //! only in the overlay or never, the two built-in profiles, and
 //! `debug-profile.json` beside `options.txt`, which keeps them.
+use crate::debug_layout::Group;
 use mod_api::{
     __private::game::{CallbackOwner, debug_renderer_callback_type},
     Answered, ClientHost, DebugEntry, DebugGroup, DebugRenderer, Identifier,
@@ -138,7 +139,7 @@ const fn renderer(path: &'static str) -> Entry<'static> {
 }
 
 /// `DebugScreenEntries`' registrations, in their order.
-pub const ENTRIES: [Entry<'static>; 46] = [
+pub const ENTRIES: [Entry<'static>; 49] = [
     text("game_version", true),
     text("fps", true),
     text("tps", true),
@@ -155,11 +156,14 @@ pub const ENTRIES: [Entry<'static>; 46] = [
     text("chunk_generation_stats", false),
     text("entity_render_stats", true),
     text("particle_render_stats", false),
+    text("chunk_section_status", false),
+    text("chunk_load_status", false),
     text("chunk_source_stats", true),
     text("player_position", false),
     text("player_section_position", true),
     text("player_speed", false),
     text("light_levels", false),
+    text("lightmap_texture", true),
     text("heightmap", false),
     text("biome", false),
     text("local_difficulty", false),
@@ -321,7 +325,7 @@ pub fn search<'a>(registered: &'a [RegisteredDebugEntry], search: &str) -> Vec<E
     entries
 }
 
-/// Drawn lines of visible native text entries with their `DebugScreenDisplayer` group key, in
+/// Drawn lines of visible native text entries with their screen group, in
 /// registration order. Renderer toggles, hidden entries and callbacks that append nothing do not
 /// contribute a group.
 pub fn mod_lines<'a>(
@@ -330,7 +334,7 @@ pub fn mod_lines<'a>(
     selection: &'a DebugEntries,
     overlay: bool,
     reduced: bool,
-) -> impl Iterator<Item = (Cow<'static, str>, Vec<String>)> + 'a {
+) -> impl Iterator<Item = (Group, Vec<String>)> + 'a {
     entries.iter().filter_map(move |registered| {
         let entry = &registered.entry;
         let (group, append_lines) = entry.text_lines()?;
@@ -356,22 +360,26 @@ pub fn mod_lines<'a>(
         if lines.is_empty() {
             return None;
         }
-        // Vanilla's groups are `minecraft:` identifiers; the overlay keys them by path.
-        let key = match group {
-            DebugGroup::Position => Cow::Borrowed("position"),
-            DebugGroup::Light => Cow::Borrowed("light"),
-            DebugGroup::Memory => Cow::Borrowed("memory"),
-            DebugGroup::LookingAtBlock => Cow::Borrowed("looking_at_block"),
-            DebugGroup::LookingAtEntity => Cow::Borrowed("looking_at_entity"),
-            DebugGroup::LookingAtFluid => Cow::Borrowed("looking_at_fluid"),
-            DebugGroup::ChunkGeneration => Cow::Borrowed("chunk_generation"),
-            DebugGroup::Named(id) if id.namespace() == "minecraft" => {
-                Cow::Owned(id.path().to_owned())
-            }
-            DebugGroup::Named(id) => Cow::Owned(id.to_string()),
-        };
-        Some((key, lines))
+        Some((screen_group(group), lines))
     })
+}
+
+/// The screen group of a mod's `DebugGroup`: vanilla's groups are `minecraft:` identifiers, so
+/// a `minecraft:` name of one of them joins it.
+pub fn screen_group(group: &DebugGroup) -> Group {
+    match group {
+        DebugGroup::Position => Group::Position,
+        DebugGroup::Light => Group::Light,
+        DebugGroup::Memory => Group::Memory,
+        DebugGroup::LookingAtBlock => Group::LookingAtBlock,
+        DebugGroup::LookingAtEntity => Group::LookingAtEntity,
+        DebugGroup::LookingAtFluid => Group::LookingAtFluid,
+        DebugGroup::ChunkGeneration => Group::ChunkGeneration,
+        DebugGroup::Named(id) => (id.namespace() == "minecraft")
+            .then(|| Group::vanilla(id.path()))
+            .flatten()
+            .unwrap_or_else(|| Group::Named(id.to_string())),
+    }
 }
 
 /// `DebugScreenEntryList`: every entry's status (by full identifier, as the
@@ -735,7 +743,7 @@ mod tests {
     #[test]
     fn the_list_sorts_text_before_renderers() {
         let all = search(&[], "");
-        assert_eq!(all.len(), 46);
+        assert_eq!(all.len(), 49);
         assert_eq!(all[0].path, "biome");
         let first_renderer = all
             .iter()
@@ -900,7 +908,7 @@ mod tests {
             let groups: Vec<_> = mod_lines(&entries, &host, &selection, true, false).collect();
             assert_eq!(
                 groups,
-                [("memory".into(), vec!["Tick cost: 3 ms".to_owned()])]
+                [(Group::Memory, vec!["Tick cost: 3 ms".to_owned()])]
             );
             assert_eq!(current_native_mod(), None);
         });
@@ -930,17 +938,19 @@ mod tests {
             for e in &entries {
                 selection.set_status(e.entry.id(), Status::AlwaysOn);
             }
-            let mut displayer = crate::debug_overlay::Displayer::default();
-            displayer.group("memory", ["Mem: 25% 1046/4096MiB".to_owned()]);
+            let mut displayer = crate::debug_layout::Displayer::default();
+            displayer.lines(Group::Memory, ["Used: 25%".to_owned()]);
             for (group, lines) in mod_lines(&entries, &FakeHost::new(), &selection, true, false) {
-                displayer.group(group, lines);
+                displayer.lines(group, lines);
             }
-            let (left, right) = displayer.columns(&[]);
             assert_eq!(
-                left,
-                ["Mem: 25% 1046/4096MiB", "Heap: 12 MiB", "Cache: 2 MiB", ""]
+                displayer.lines_of(Group::Memory),
+                ["Used: 25%", "Heap: 12 MiB", "Cache: 2 MiB"]
             );
-            assert_eq!(right, ["Queue: 3", "Flow: 40/t", ""]);
+            assert_eq!(
+                displayer.lines_of(Group::Named("mymod:pipes".into())),
+                ["Queue: 3", "Flow: 40/t"]
+            );
         });
     }
 
@@ -991,7 +1001,7 @@ mod tests {
                 for _ in 0..2 {
                     assert_eq!(
                         mod_lines(&entries, &host, &selection, true, false).collect::<Vec<_>>(),
-                        [("position".into(), vec!["debug_healthy".to_owned()]),]
+                        [(Group::Position, vec!["debug_healthy".to_owned()]),]
                     );
                 }
                 assert_eq!(runs.load(Ordering::Relaxed), 1);

@@ -1025,6 +1025,18 @@ impl TextField {
         blink_ms: u64,
         format: Option<&dyn Fn(&str, usize) -> Text>,
     ) {
+        self.draw_hovered(out, m, blink_ms, format, false);
+    }
+    /// [`Self::draw`] with the pointer over the field: a hovered box is highlighted
+    /// (`EditBox.isHighlighted`).
+    pub fn draw_hovered(
+        &self,
+        out: &mut Vec<Draw>,
+        m: &Measure,
+        blink_ms: u64,
+        format: Option<&dyn Fn(&str, usize) -> Text>,
+        hovered: bool,
+    ) {
         let orig_rect = [
             self.x as f32,
             self.y as f32,
@@ -1079,7 +1091,7 @@ impl TextField {
             n
         });
         if self.bordered {
-            let s = if self.focused && active {
+            let s = if (self.focused || hovered) && active {
                 "widget/text_field_highlighted"
             } else {
                 "widget/text_field"

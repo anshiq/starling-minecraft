@@ -3,7 +3,8 @@
 //! Vanilla refuses to start a world whose packs' predicates reference a predicate no pack defines
 //! (`MappedRegistry.freeze`: "Unbound values in registry"), name a predicate tag no pack defines
 //! ("Unbound tags in registry"), or reference each other in a cycle
-//! (`ReloadableServerRegistries.validateLootRegistries`: a reference "is recursively called").
+//! (`ReloadableServerRegistries.validateLootRegistries`: "Found validation problems in loot data", a
+//! reference "is recursively called").
 //!
 //! This is new, partial validation, not a port of `RegistryDataLoader` or `ValidationContext`. It
 //! follows a predicate's holders only where the condition codecs hold one: `all_of` and `any_of`
@@ -48,15 +49,17 @@ impl GraphError {
                 "Unbound tags in registry ResourceKey[minecraft:root / {REGISTRY}]: [{}]",
                 ids.iter().cloned().collect::<Vec<_>>().join(", ")
             )],
-            GraphError::Recursive(found) => found
-                .iter()
-                .map(|r| {
-                    format!(
-                        "Found loot table element validation problem in {}: {} of type {REGISTRY} is recursively called",
+            // 26.4.1 reports every problem in one message, one indented line each.
+            GraphError::Recursive(found) => {
+                let mut report = String::from("Found validation problems in loot data: :");
+                for r in found {
+                    report.push_str(&format!(
+                        "\n  {}: [Error] {} of type {REGISTRY} is recursively called",
                         r.path, r.id
-                    )
-                })
-                .collect(),
+                    ));
+                }
+                vec![report]
+            }
         }
     }
 }
@@ -266,16 +269,15 @@ mod tests {
                 json!({"type": "any_of", "terms": [{"type": "inverted", "term": "prg:self"}]}),
             ),
         ]);
-        let mut lines = check(&predicates, |_| false).unwrap_err().lines();
-        lines.sort();
-        // The two cycle lines are the ones vanilla 26.3 logged for this pack.
+        // The two cycle problems are the ones vanilla 26.4.1 logged for this pack, in one report.
         assert_eq!(
-            lines,
-            [
-                "Found loot table element validation problem in {prg:loop@minecraft:predicate}.term->{prg:ref@minecraft:predicate}.terms[0]: prg:loop of type minecraft:predicate is recursively called",
-                "Found loot table element validation problem in {prg:ref@minecraft:predicate}.terms[0]->{prg:loop@minecraft:predicate}.term: prg:ref of type minecraft:predicate is recursively called",
-                "Found loot table element validation problem in {prg:self@minecraft:predicate}.terms[0].term: prg:self of type minecraft:predicate is recursively called",
-            ]
+            check(&predicates, |_| false).unwrap_err().lines(),
+            [concat!(
+                "Found validation problems in loot data: :\n",
+                "  {prg:loop@minecraft:predicate}.term->{prg:ref@minecraft:predicate}.terms[0]: [Error] prg:loop of type minecraft:predicate is recursively called\n",
+                "  {prg:ref@minecraft:predicate}.terms[0]->{prg:loop@minecraft:predicate}.term: [Error] prg:ref of type minecraft:predicate is recursively called\n",
+                "  {prg:self@minecraft:predicate}.terms[0].term: [Error] prg:self of type minecraft:predicate is recursively called",
+            )]
         );
     }
 
@@ -338,14 +340,13 @@ mod tests {
                 json!({"type": "minecraft:inverted", "term": "prg:ref"}),
             ),
         ]);
-        let mut lines = check(&cycle, |_| false).unwrap_err().lines();
-        lines.sort();
         assert_eq!(
-            lines,
-            [
-                "Found loot table element validation problem in {prg:loop@minecraft:predicate}.term->{prg:ref@minecraft:predicate}.terms[0]: prg:loop of type minecraft:predicate is recursively called",
-                "Found loot table element validation problem in {prg:ref@minecraft:predicate}.terms[0]->{prg:loop@minecraft:predicate}.term: prg:ref of type minecraft:predicate is recursively called",
-            ]
+            check(&cycle, |_| false).unwrap_err().lines(),
+            [concat!(
+                "Found validation problems in loot data: :\n",
+                "  {prg:loop@minecraft:predicate}.term->{prg:ref@minecraft:predicate}.terms[0]: [Error] prg:loop of type minecraft:predicate is recursively called\n",
+                "  {prg:ref@minecraft:predicate}.terms[0]->{prg:loop@minecraft:predicate}.term: [Error] prg:ref of type minecraft:predicate is recursively called",
+            )]
         );
     }
 }

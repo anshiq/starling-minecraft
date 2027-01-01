@@ -1968,6 +1968,8 @@ pub struct ClientState {
     /// `DebugEntryMemory`'s readings (game/interface/debug_lines.rs).
     pub(in crate::game::client_side) memory_meter:
         std::cell::RefCell<sunrise_client::debug_overlay::MemoryMeter>,
+    /// Where the F3 screen's groups were last drawn (`DebugColumn.previousGroups`).
+    pub(in crate::game::client_side) debug_columns: RefCell<sunrise_client::debug_layout::Columns>,
     /// The F3 overlay's vertices between rebuilds (`draw_debug_overlay_under`).
     pub(in crate::game::client_side) debug_paint:
         RefCell<sunrise_client::debug_overlay::PaintCache>,
@@ -2701,6 +2703,7 @@ impl ClientState {
             debug_charts: Default::default(),
             debug_options: None,
             memory_meter: Default::default(),
+            debug_columns: Default::default(),
             debug_paint: Default::default(),
             debug_refresh: Default::default(),
             gpu_utilization: 0.0,

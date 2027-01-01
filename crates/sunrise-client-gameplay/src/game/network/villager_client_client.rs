@@ -3,6 +3,7 @@ use sunrise_protocol::{entity_data::Value, registry::Builtin};
 use sunrise_sim::mobs::villager::ResolvedProfessions;
 use sunrise_sim::mobs::{Mob, Species};
 use sunrise_sim::store::base::EntityBase;
+use sunrise_sim::store::classes_generated::{VillagerC, ZombieVillagerC};
 
 impl crate::game::ClientGame<'_> {
     pub(in crate::game::client_side) fn client_professions(
@@ -53,9 +54,11 @@ pub(in crate::game) fn receive(
     table: &ResolvedProfessions,
 ) {
     super::remote_mob_data::apply(m, base, values, builtin, entity);
+    // Villager.DATA_VILLAGER_DATA and ZombieVillager's (after Zombie's four: 26.4 added
+    // DATA_FROSTBITE_CONVERSION_ID), from the generated class accessors.
     let index = match m.species() {
-        Species::Villager => 19,
-        Species::ZombieVillager => 20,
+        Species::Villager => VillagerC::DATA_VILLAGER_DATA.index(),
+        Species::ZombieVillager => ZombieVillagerC::DATA_VILLAGER_DATA.index(),
         _ => return,
     };
     for (field, _, value) in values {

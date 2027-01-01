@@ -36,7 +36,37 @@ packet!(ResourcePackPush {
     prompt: Option<Tag> => Opt<TrustedComponent>,
 });
 packet!(StoreCookie { key: String => Ident, payload: Vec<u8> => crate::buf::Bytes });
-packet!(Transfer { host: String => Str, port: i32 => VarInt });
+/// ByteBufCodecs.map(STRING_UTF8, STRING_UTF8): VarInt count then each key and value.
+pub struct Properties;
+impl Codec<Vec<(String, String)>> for Properties {
+    fn read(r: &mut Reader) -> Result<Vec<(String, String)>> {
+        let n = r.count(r.remaining())?;
+        (0..n).map(|_| Ok((Str::read(r)?, Str::read(r)?))).collect()
+    }
+    fn validate(v: &Vec<(String, String)>) -> Result<()> {
+        for (key, value) in v {
+            Str::validate(key)?;
+            Str::validate(value)?;
+        }
+        Ok(())
+    }
+    fn write(v: &Vec<(String, String)>, w: &mut Writer) {
+        w.varint(v.len() as i32);
+        for (key, value) in v {
+            Str::write(key, w);
+            Str::write(value, w);
+        }
+    }
+}
+packet!(
+    /// ClientboundTransferPacket. 26.4 added the connection properties; releases through 26.3 end
+    /// at the port.
+    Transfer {
+        host: String => Str,
+        port: i32 => VarInt,
+        properties: Vec<(String, String)> => Properties,
+    }
+);
 packet!(UpdateEnabledFeatures { features: Vec<String> => List<Ident> });
 packet!(TagEntry { name: String => Ident, ids: Vec<i32> => List<VarInt> });
 packet!(RegistryTags { registry: String => Ident, tags: Vec<TagEntry> => List<TagEntry> });
@@ -298,6 +328,26 @@ mod tests {
     use super::*;
     use crate::packets::round_trip;
 
+    /// 26.4's ClientboundTransferPacket ends with its properties map: a VarInt count, then each
+    /// key and value as UTF-8 strings.
+    #[test]
+    fn transfer_ends_with_its_properties() {
+        let body = [1, b'h', 2, 2, 1, b'k', 1, b'v', 1, b'x', 1, b'y'];
+        let Clientbound::Transfer(t) =
+            Clientbound::decode(crate::ids::configuration::clientbound::TRANSFER, &body).unwrap()
+        else {
+            panic!("expected a transfer");
+        };
+        assert_eq!((t.host.as_str(), t.port), ("h", 2));
+        assert_eq!(
+            t.properties,
+            [
+                ("k".to_owned(), "v".to_owned()),
+                ("x".to_owned(), "y".to_owned())
+            ]
+        );
+    }
+
     #[test]
     fn configuration_round_trips() {
         let biome = Tag::compound([
@@ -373,6 +423,11 @@ mod tests {
                 dialog: Tag::compound([("type", Tag::String("minecraft:notice".into()))]),
             }),
             Clientbound::ClearDialog(Empty),
+            Clientbound::Transfer(Transfer {
+                host: "example.net".into(),
+                port: 25566,
+                properties: vec![("key".into(), "value".into())],
+            }),
         ] {
             round_trip(p, Clientbound::encode, Clientbound::decode);
         }

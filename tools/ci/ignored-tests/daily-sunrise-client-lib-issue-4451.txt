@@ -140,7 +140,7 @@ sunrise-sim mod_content::tests::content_root_registers_a_mod_mob_effect lib dail
 sunrise-sim mod_content::tests::content_root_with_only_an_item_checks_its_identity lib daily resources
 sunrise-sim mod_content::tests::content_shapes_drive_outline_and_collision lib daily resources
 sunrise-client-lib mod_content_client::tests::creative_tabs_come_on_their_own_page lib daily resources
-sunrise-sim mod_content::tests::debug_density_line_lists_the_noise_settings_functions lib daily resources
+sunrise-sim mod_content::tests::debug_density_facts_list_the_noise_settings_functions lib daily resources
 sunrise-client-lib mod_content_client::tests::declared_shapes_reach_render_and_worldgen_occlusion lib daily resources
 sunrise-sim mod_content::tests::declared_waterlogged_vegetation_uses_resolved_fluid_for_skylight lib daily resources
 sunrise-sim mod_content::tests::exploration_maps_skip_the_starts_a_chunk_saved_as_referenced lib daily resources

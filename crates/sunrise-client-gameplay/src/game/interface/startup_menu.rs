@@ -1740,6 +1740,8 @@ impl Loading {
                 .renderer
                 .as_ref()
                 .map_or(Default::default(), |r| r.output());
+            self.menu.options.mouse_input = self.menu.narration.input_type()
+                == sunrise_client::screen_narrator::InputType::Mouse;
             self.menu
                 .options
                 .draw_background(&self.settings, output, batch, &gui.atlas);

@@ -782,6 +782,7 @@ mod root_lifetime;
 use root_lifetime::prune_roots;
 pub use root_lifetime::retain_root;
 mod load_conditions;
+mod old_names;
 use load_conditions::{TagLayers, TagMerge, merge_tag, tag_list};
 pub use load_conditions::{build_with_conditions, resource_root_with_conditions};
 
@@ -1145,6 +1146,7 @@ pub fn resolved_resources_with(
             }
         }
     }
+    old_names::update(&mut changes);
     let mut assets_base = base_source.clone();
     if prepared != base {
         let generated: Vec<String> =

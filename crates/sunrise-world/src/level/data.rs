@@ -1697,6 +1697,33 @@ mod fluid_tag_tests {
         assert_eq!(tags.supports_sugar_cane_adjacently, 0);
     }
 
+    #[test]
+    fn canonical_fluid_tag_members_match_source_and_flowing_states() {
+        let dir = tempfile::tempdir().unwrap();
+        let tags_dir = dir.path().join("data/minecraft/tags/fluid");
+        fs::create_dir_all(&tags_dir).unwrap();
+        fs::write(
+            tags_dir.join("water.json"),
+            r#"{"values":["minecraft:water"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            tags_dir.join("lava.json"),
+            r#"{"values":["minecraft:lava"]}"#,
+        )
+        .unwrap();
+        let tags = load_fluid_tags(dir.path()).unwrap();
+        for kind in [FluidKind::Water, FluidKind::FlowingWater] {
+            assert_ne!(tags.water & kind.mask(), 0);
+            assert_eq!(tags.lava & kind.mask(), 0);
+        }
+        for kind in [FluidKind::Lava, FluidKind::FlowingLava] {
+            assert_ne!(tags.lava & kind.mask(), 0);
+            assert_eq!(tags.water & kind.mask(), 0);
+        }
+        assert_eq!((tags.water | tags.lava) & FluidKind::Empty.mask(), 0);
+    }
+
     /// Decoded `Behaviours` honours an explicit `declared_redstone_conductor` override before shulker-box and error checks.
     #[test]
     fn declared_redstone_conductor_overrides_shulker_box_and_error_flags() {

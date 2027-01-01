@@ -555,6 +555,10 @@ impl MeshStreamer {
     pub fn is_meshing(&self, section: (i32, i32, i32)) -> bool {
         self.meshing.contains_key(&section)
     }
+    /// The columns of the sections being meshed, one for each section.
+    pub fn meshing_columns(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.meshing.keys().map(|&(x, _, z)| (x, z))
+    }
     /// Whether any chunk is queued or on its way from generation to a mesh.
     pub fn busy(&self) -> bool {
         self.chunks.chunks_in_flight() || !self.meshing.is_empty() || self.chunks.pending() != 0

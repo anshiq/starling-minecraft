@@ -117,7 +117,7 @@ fn villager_client_packet_slots_and_unresolved_identity() {
     let client_table = ordered_table(&["test:engineer", "test:surveyor"]);
     for (species, index) in [
         ("minecraft:villager", 19),
-        ("minecraft:zombie_villager", 20),
+        ("minecraft:zombie_villager", 21),
     ] {
         let kind = Arc::new(types.types[species].clone());
         for (expected_slot, expected_id, layer) in [

@@ -8,8 +8,8 @@ use crate::game::remote::tests::camera_parity_red_tests::sync_interaction_size;
 use crate::game::remote::tests::camera_parity_red_tests::vec3_bits_expected;
 use std::sync::Arc;
 use sunrise_client::{
-    debug_entries::Status, debug_overlay::Displayer, level_loading::Reason,
-    options_file::V as OptV, screen_effects::Blend,
+    debug_entries::Status, debug_layout::Displayer, level_loading::Reason, options_file::V as OptV,
+    screen_effects::Blend,
 };
 use sunrise_client_gameplay::game::client_side::remote_client::session_state::RemoteDimensionEntry;
 use sunrise_core::geometry::Vec3;
@@ -445,9 +445,7 @@ pub(in crate::game) fn run_camera_consumers_streaming_particles_debug_and_specta
                 .set_status("light_levels", Status::InOverlay);
             let mut displayer = Displayer::default();
             game.debug_entry_lines(lp, &mut displayer, [1280, 800]);
-            let (left, right) = displayer.columns(&[]);
-            let all_lines: Vec<String> = left.into_iter().chain(right).collect();
-            let joined = all_lines.join("\n");
+            let joined = displayer.plain_lines().join("\n");
             assert!(
                 joined.contains(want_xyz_line),
                 "F3 position must match 26.3 witness '{want_xyz_line}', got:\n{joined}"
@@ -456,8 +454,12 @@ pub(in crate::game) fn run_camera_consumers_streaming_particles_debug_and_specta
                 joined.contains(want_biome_line),
                 "F3 biome must match 26.3 witness '{want_biome_line}', got:\n{joined}"
             );
+            // 26.4 names the light fact `Light`; the 26.3 witness's line says `Client Light`.
+            let want_light = want_light_line
+                .split_once(": ")
+                .map_or(want_light_line, |(_, value)| value);
             assert!(
-                joined.contains(want_light_line),
+                joined.contains(&format!("Light: {want_light}")),
                 "F3 light must match 26.3 witness '{want_light_line}', got:\n{joined}"
             );
 

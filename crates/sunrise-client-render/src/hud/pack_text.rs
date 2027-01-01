@@ -279,6 +279,13 @@ impl Required {
     }
 }
 
+/// What vanilla 26.4's `RenderPipelines.text` defines for the text the world lights and fogs
+/// (`TextRenderPipelineVariant.affectedByFogAndLight`: the world variants and their Improved
+/// Transparency stages, not the GUI's or the see-through ones). Those get `IS_GUI` and
+/// `IS_SEE_THROUGH` instead, 26.3's names for them: 26.4 has none, and packs made for either
+/// version read what they expect.
+pub(crate) const IN_WORLD: &str = "AFFECTED_BY_FOG_AND_LIGHT";
+
 /// `core/text`'s required pipelines, in `RenderPipelines`' order, each program once: `TEXT_POLYGON_OFFSET`
 /// is `TEXT`'s program and `OIT_TEXT_POLYGON_OFFSET` `OIT_TEXT`'s (with `IS_GRAYSCALE` alike).
 /// Sunrise draws [`TEXT_WORLD`], [`TEXT_GUI`], [`TEXT_SEE_THROUGH`] and [`TEXT_OIT`] with the
@@ -286,29 +293,30 @@ impl Required {
 pub(crate) const TEXT: [Required; 12] = {
     let world = &crate::gfx::core_text::WORLD_GLUE;
     let see_through = &crate::gfx::core_text::SEE_THROUGH_GLUE;
-    let gray: &[&str] = &["IS_GRAYSCALE"];
+    let lit: &[&str] = &[IN_WORLD];
+    let gray: &[&str] = &[IN_WORLD, "IS_GRAYSCALE"];
     [
         Required {
             pipeline: "minecraft:pipeline/text",
-            defines: &[],
+            defines: lit,
             oit: None,
             glue: world,
         },
         Required {
             pipeline: "minecraft:pipeline/oit_depth_bounds_text",
-            defines: &[],
+            defines: lit,
             oit: Some(0),
             glue: world,
         },
         Required {
             pipeline: "minecraft:pipeline/oit_transmittance_text",
-            defines: &[],
+            defines: lit,
             oit: Some(1),
             glue: world,
         },
         Required {
             pipeline: "minecraft:pipeline/oit_accumulate_text",
-            defines: &[],
+            defines: lit,
             oit: Some(2),
             glue: world,
         },
@@ -372,10 +380,29 @@ const _: () = assert!(
     matches!(TEXT[TEXT_OIT[0]].oit, Some(0))
         && matches!(TEXT[TEXT_OIT[1]].oit, Some(1))
         && matches!(TEXT[TEXT_OIT[2]].oit, Some(2))
-        && TEXT[TEXT_OIT[0]].defines.is_empty()
-        && TEXT[TEXT_OIT[1]].defines.is_empty()
-        && TEXT[TEXT_OIT[2]].defines.is_empty()
+        && only_in_world(TEXT[TEXT_OIT[0]].defines)
+        && only_in_world(TEXT[TEXT_OIT[1]].defines)
+        && only_in_world(TEXT[TEXT_OIT[2]].defines)
 );
+
+/// Whether `defines` is [`IN_WORLD`] alone, as `OIT_TEXT`'s stages have it.
+const fn only_in_world(defines: &[&str]) -> bool {
+    let [define] = defines else {
+        return false;
+    };
+    let (a, b) = (define.as_bytes(), IN_WORLD.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
 
 /// `core/rendertype_lines`' required pipelines, each program once: `LINES`' (also
 /// `LINES_TRANSLUCENT`'s, `LINES_DEPTH_BIAS`' and `SECONDARY_BLOCK_OUTLINE`'s, which Sunrise

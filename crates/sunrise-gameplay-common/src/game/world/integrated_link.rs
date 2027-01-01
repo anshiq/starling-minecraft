@@ -82,8 +82,9 @@ pub struct Flags {
     /// `FileFixerProgressScreen` while the file fixers run, and its Cancel stops them.
     pub upgrade: Arc<sunrise_world::datafix::progress::UpgradeProgress>,
     /// Where the window's debug entries want the server's lines for (its
-    /// dimension and feet), and the lines of the last tick there.
-    pub debug_at: Mutex<Option<(Dim, [i32; 3])>>,
+    /// dimension and feet, and whether the chunk load map too), and the lines of the last tick
+    /// there.
+    pub debug_at: Mutex<Option<(Dim, [i32; 3], bool)>>,
     pub debug: Mutex<(u64, crate::game::debug_lines::ServerDebug)>,
 }
 

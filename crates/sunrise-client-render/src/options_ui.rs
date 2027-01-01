@@ -2259,6 +2259,8 @@ pub struct OptionsUi {
     /// from anywhere (`wheel`). A click focuses its widget too, for the highlight,
     /// but vanilla's wheel ignores that: only the hovered widget then reacts.
     focus_from_keyboard: bool,
+    /// `Minecraft.getLastInputType().isMouse()`.
+    pub mouse_input: bool,
     /// Whether a focused slider is in value-editing mode (`AbstractSliderButton.canChangeValue`).
     pub(crate) can_change_value: bool,
     /// The current GUI size (w, h).
@@ -2375,6 +2377,7 @@ impl Default for OptionsUi {
             video_atlas_snapshot: None,
             focus: None,
             focus_from_keyboard: false,
+            mouse_input: false,
             can_change_value: false,
             size: (427.0, 240.0),
             framebuffer: [1280, 720],

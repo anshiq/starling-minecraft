@@ -193,7 +193,9 @@ impl OptionsUi {
                     screen.bind_icons(&mut draws, atlas, &mut batch.patches);
                     draws
                 } else {
+                    let mouse_input = self.mouse_input;
                     let screen = self.packs(atlas, size);
+                    screen.mouse_input = mouse_input;
                     let mut draws = screen.draw(&m, mouse, blink, crate::hud_overlays::now_ms());
                     screen.bind_icons(&mut draws, atlas, &mut batch.patches);
                     draws

@@ -568,6 +568,7 @@ impl Renderer {
         let leaving = &self.lod_leaving_scratch;
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
+        self.section_view = (!frame.title).then_some((camera, radius, view));
         let lend_sections = !frame.title && hooks.is_some();
         self.visible_renderable_scratch.clear();
         crate::spans::time("visibility", || {

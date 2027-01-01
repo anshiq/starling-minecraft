@@ -55,10 +55,13 @@ fn pack_programs(fsh: &str) -> Box<super::super::OitPrograms> {
 fn stage_programs(fsh: &[&str; 3]) -> [Translated; 3] {
     std::array::from_fn(|i| {
         let stage = &crate::gfx::core_clouds::OIT_STAGES[i];
+        let defines: Vec<&str> = std::iter::once(crate::hud::pack_text::IN_WORLD)
+            .chain(stage.defines.iter().copied())
+            .collect();
         crate::core_shader::translate_core_with(
             VSH,
             fsh[i],
-            stage.defines,
+            &defines,
             &|_| None,
             &super::super::WORLD_GLUE,
             &|name| stage.samplers.contains(&name),

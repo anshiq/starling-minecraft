@@ -366,6 +366,8 @@ impl crate::game::ClientGame<'_> {
             .0
             .as_ref()
             .map_or(Default::default(), |r| r.output());
+        self.client.chat_ui.options.mouse_input =
+            self.client.narration.input_type() == sunrise_client::screen_narrator::InputType::Mouse;
         self.client.chat_ui.options.draw_background(
             &self.client.settings,
             output,

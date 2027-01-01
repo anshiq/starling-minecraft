@@ -5224,6 +5224,7 @@ mod tests {
         let transfer = cfg::Transfer {
             host: "first.invalid".into(),
             port: 25565,
+            properties: Vec::new(),
         };
         let capacity = Event::INGRESS_RECORD_OVERHEAD
             + size_of::<TransferTask>()
